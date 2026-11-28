@@ -373,3 +373,37 @@ s4d1_run.sh is now sha256 33b1fd0a8f16aaf95f371ebb147bd11a4c77867da282d8a7e8d72a
   Item mutants are scored as a difference to the baseline cut's STOP lines, because a short cut always STOPs the
   pattern and input rules.
 - Result: PASS (75/75), exit 0, selftest-runs/20261128-125037-2937081.
+
+## 12. Hold between boots: draft driver s4d1_run_hold.sh, revision 4 (2026-11-28, desk only; NOT registered, no series used it)
+- Limits first. Build 1's registration is closed (series scored, section 11), so this driver serves no s4d1 run. It is the
+  tested reference for porting the hold section into a later, still unregistered driver (build 2). It still needs Security
+  and a registration before any series uses it.
+- Not covered: finish() calls the claim tool with no time limit (registered code; a tool hung for good hangs the stop
+  path). A window of a few ms remains between the last flag check and the launch of det_run.sh. The flag is not checked
+  before the first claim (N-7: needs a rule for the 21:00 cap against the 6 h start deadline). A real 21:00 stop and a park
+  across a DST change were not run end to end (date arithmetic spot-checked only). `timeout 2 head` on the flag is never
+  exercised (a FIFO fails `[ -f ]` first).
+- Files: s4d1_run_hold.sh sha256 d28e514a5c430b155627da62de10bbb843a2ba946c3ba81130e15ed788f0d1e3 (222 changed lines in 11
+  hunks against the registered s4d1_run.sh 08f0cff1..., which is unchanged); s4d1_hold_selftest.sh sha256
+  09bb6feea0229c71797eef40703c440e68fd83638672ce2603a78f05415d7ccc.
+- Lines outside the hold section that differ from the registered driver: qr() gains `${QR_TO:+timeout -k 5 "$QR_TO"}`
+  (QR_TO is empty except inside pbound, so every registered call is the same command); three lines in release_mine; finish
+  closes an open park and prints the hold counters in the end and notify lines; on_sig wording; one comment.
+- Rulings built in (supervisor, 2026-11-28): release the claim at the park, re-claim at resume, never resume unclaimed;
+  keep the library's 180 s title memory and wait it out before resuming; cap by the clock (first 21:00 after park start);
+  60 s re-claim retries.
+- Cold review of revision 3 (fresh sub-agent, no context): plan-facts/hold-mode-cold-review-2026-11-28.md. Its six
+  must-fix (M-1 flag set again during the re-claim, M-2 queue entry withdrawn, M-5 library variables checked at load, M-6
+  bounded claim-tool calls and the orphan claim, N-1 id only from a granted call, N-2 CC_FROM removed) are in revision 4.
+- Fixture result: 53/53 (30 cases, 23 mutants), exit 0, in my own run 17:14-17:45 (wall 1852 s), folder
+  selftest-runs/hold-20261128-171418-1386473. The sub-worker's third full run also gave 53/53.
+- Test expectations changed while the driver stayed the same (two failed full runs of revision 4, 49/53 then 52/53):
+  1. Two cases shared one case folder with their mutant runs, so the mutants read the real cases' logs (one mutant passed
+     falsely). Each case now has its own folder.
+  2. Mutants no_hold_check and check_in_boot now also remove the new last check before the boot: with it left in they
+     loop for ever instead of failing on the check they are meant to break.
+  3. Mutant orphan_ignored waited for a log line that only the deleted code writes; it now waits for the "claim call gave
+     no answer within 60s" line both versions write.
+  4. reclaim_refused_3: lower bound on the gap between re-claim attempts 2.5 s -> 1.5 s. Measured 2.03 s; lastc is in
+     whole seconds, so with the fixture's 3 s interval a real gap can be just over 2 s. The every-poll mutant gives about
+     1.02 s and still fails.
