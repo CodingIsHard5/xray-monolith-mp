@@ -1,0 +1,45 @@
+F0 PASS: all 19 runs carry exactly their registered switches
+A1 PASS: C at cp1,2,3 against s4d_s1: {'s4d_s2': [0, 0, 0], 's4d_s3': [0, 0, 0]}
+A2 PASS: C at cp1,2,3 against s4d_s1: {'s4d_o1': [0, 0, 0], 's4d_o2': [0, 0, 0], 's4d_o3': [0, 0, 0]}
+A3 PASS: off mean minus stock mean, frames: cp1 +1.0 (gate 8); reported cp2 -2.0 cp3 +1.7
+A4 PASS: calls [100, 100, 100, 100, 100, 100], first frame 32, gaps 16/17/18 with one 16
+A5 PASS: no lever line, no witness, no tick= suffix in the three off runs
+L1 PASS: pattern holds on every line of l2a, l2b, l3, l1; cp1-3 anchored
+L1W PASS: MUST-FAIL as predicted: pattern as l2a's, a differs on 1.0000, dt on 1.0000 of lines
+L2 PASS: 10745 lines identical in F..hud to frame 10833
+L3 PASS: C l2a vs l2b [0, 0, 0]; cp1 tick difference -7; A-Life gaps in ticks as registered
+S0 PASS: C off2a vs off2b [0, 0, 0]; cp1 tick difference 2
+S0B PASS: stimulus installed, started, item taken, >= 50 bullets, no script error, walk >= 1.5 m in every part-S run
+SC PASS: C = 0 and cp1 within 8 ticks: {'on2a/off2a': ([0, 0, 0], -1), 'on2b/off2a': ([0, 0, 0], -2), 'on3/off3': ([0, 0, 0], 5)}
+TW PASS: 0 BAD lines in every non-break run; log and witness tw column agree in all part-S runs
+TWB1 PASS: s4d_brk1: s2 BAD on 10551 frames (need >= 1711), s3 BAD lines 0 (need 0) - MUST-FAIL as predicted
+TWB2 PASS: s4d_brk2: 516 frames with a drawn tracer off bullet_pos in its own witness (need >= 30), 0 of them without an s3 BAD line (need 0; first []), s3 BAD on 516 frames, s2 BAD lines 0 (need 0) - MUST-FAIL as predicted
+S2 PASS: moving n=0 frames on2a 5144, on2b 5137, on3 10294; lerp rule lag 0
+S3 PASS: n=0 frames drawn between: on2a 1376 (stamp 0: 0), on2b 1375 (stamp 0: 0), on3 2752 (stamp 0: 0)
+S1 PASS: crosshair frames on2a 10288, on2b 10274, on3 15441, off2a 10286, off2b 10282, off3 15399
+reported: L4 K=1 vs stock (reported): C at cp1,2,3 [0, 0, 0]
+reported: L5 K=2 vs K=3 (reported): C at cp1,2,3 [0, 0, 0]
+reported: wallclock vs l2a (reported): C at cp1,2,3 [0, 0, 0]
+reported: item taken s4d_off2a: item slot 3 section wpn_ppsh41
+reported: item taken s4d_on2a: item slot 3 section wpn_ppsh41
+reported: item taken s4d_off3: item slot 3 section wpn_ppsh41
+reported: item taken s4d_on3: item slot 3 section wpn_ppsh41
+reported: item taken s4d_off2b: item slot 3 section wpn_ppsh41
+reported: item taken s4d_on2b: item slot 3 section wpn_ppsh41
+reported: item taken s4d_brk1: item slot 3 section wpn_ppsh41
+reported: item taken s4d_brk2: item slot 3 section wpn_ppsh41
+reported: s4 s4d_on2a: item on 10288 of 10772 frames; j=1 |item-item(j=0)| median 0.59943; |draw-item-body offset| median 0.00001; draw absent on 2 item frames
+reported: s4 s4d_on2b: item on 10274 of 10758 frames; j=1 |item-item(j=0)| median 0.63328; |draw-item-body offset| median 0.00001; draw absent on 2 item frames
+reported: s4 s4d_on3: item on 15441 of 16167 frames; j=1 |item-item(j=0)| median 0.65490; j=2 |item-item(j=0)| median 0.65490; |draw-item-body offset| median 0.00001; draw absent on 3 item frames
+reported: s4 s4d_off2a: item on 10286 of 10770 frames; j=1 |item-item(j=0)| median 0.64283; |draw-item-body offset| median 0.00000; draw absent on 2 item frames
+reported: s4 s4d_off2b: item on 10282 of 10766 frames; j=1 |item-item(j=0)| median 0.64469; |draw-item-body offset| median 0.00000; draw absent on 2 item frames
+reported: s4 s4d_off3: item on 15399 of 16125 frames; j=1 |item-item(j=0)| median 0.64628; j=2 |item-item(j=0)| median 0.64628; |draw-item-body offset| median 0.00000; draw absent on 3 item frames
+reported: S4X cross-rate s4d_on2a vs s4d_on3: tick frames to cp1 1389, s4 equal on 0 (0.000), max diff 0.74934 m
+reported: S4X cross-rate s4d_off2a vs s4d_off3: tick frames to cp1 1388, s4 equal on 0 (0.000), max diff 0.74658 m
+reported: online objects differing s4d_off2a vs s4d_off2b at cp1,2,3: [20, 22, 23]; generator/Lua state lines DIFFER; C [0, 0, 0]
+reported: online objects differing s4d_on2a vs s4d_off2a at cp1,2,3: [20, 24, 22]; generator/Lua state lines DIFFER; C [0, 0, 0]
+reported: online objects differing s4d_on3 vs s4d_off3 at cp1,2,3: [17, 22, 19]; generator/Lua state lines DIFFER; C [0, 0, 0]
+reported: online objects differing s4d_brk1 vs s4d_off2a at cp1,2,3: [19, 19, 22]; generator/Lua state lines DIFFER; C [0, 0, 0]
+reported: online objects differing s4d_brk2 vs s4d_off2a at cp1,2,3: [22, 24, 25]; generator/Lua state lines DIFFER; C [0, 0, 0]
+reported: teardown witness lines dropped (trailing no-actor lines after cp3, at most 2): s4d_l2a 1, s4d_l2b 1, s4d_l3 1, s4d_l1 1, s4d_l2w 1, s4d_off2a 1, s4d_on2a 1, s4d_off3 1, s4d_on3 1, s4d_off2b 1, s4d_on2b 1, s4d_brk1 1, s4d_brk2 1
+S4D1 RESULT: PASS (19 of 19 gated checks PASS; FAIL -; harness FAIL -; NO VERDICT -; dropped -)
