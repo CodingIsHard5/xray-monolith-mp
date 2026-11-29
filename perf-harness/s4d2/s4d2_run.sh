@@ -178,8 +178,8 @@ EXE2_SHA=aa54104afb5734a27f42bce90264b09c2d3b15e9f215edeff90c72c13eba96a8       
 EXE3=SimTickNanWit1.exe       # nanwit mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit 867b9a801 = 555771502 + the NaN witness; CI run 46239206616)
 EXE3_SHA=3fff0ffa875a6df854ae7a27677f54ddace85679d7f5e6f57fe260d13880bb17      # its sha256 (64 hex); checked in nanwit mode only
 NANWIT="-det_nan_wit"         # nanwit mode: the witness switch, on both boots
-EXE4=SimTickNanWit2.exe       # nanfix mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit e151cc489 = the fix 7f7472b22 + the NaN witness)
-EXE4_SHA=PIN_ME_EXE4          # its sha256 (64 hex); checked in nanfix mode only
+EXE4=SimTickNanWit2.exe       # nanfix mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit e61c504b9 = the fix and R1 witness 9ade54dfd + the NaN witness; CI run 46248063758)
+EXE4_SHA=cfa48efb7513fea11d52d3b1333e6b87f2d27028b9e35769f70c9f3b898b5525      # its sha256 (64 hex); checked in nanfix mode only
 R1WIT="-det_r1"               # nanfix mode: the Rule One witness switch, on all three boots
 IKBW="-det_ik_bitwise"        # nanfix mode: the bitwise-only comparison arm (s4f_bw)
 EXE1=SimTick18.exe            # build 1 exe in run/bin (s4d1's SimTick18.exe), 7b1232ffc or 6acb77044
