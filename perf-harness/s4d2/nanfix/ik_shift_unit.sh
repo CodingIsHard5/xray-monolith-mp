@@ -17,8 +17,8 @@ if [ -e "$SRC/src/xrGame/sim_ik_guard.h" ]; then
   cp -- "$SRC/src/xrGame/sim_ik_guard.h" "$B/xrGame/" || exit 3
   echo "sim_ik_guard.h sha256 $(sha256sum < "$B/xrGame/sim_ik_guard.h" | cut -d' ' -f1)"; DEF="-DHAVE_SIM_IK_GUARD"
   # the guard must also be USED by the callback, before its Calculate(): else the header alone would pass this test
-  awk '/sim_ik_action\(true, saved/ {g = NR} /ik->Calculate\(\);/ {c = NR} END {exit !(g && c && g < c)}' "$SRC/src/xrGame/IKLimbsController.cpp" \
-    || { echo "IK SHIFT UNIT: FAIL (sim_ik_guard.h exists but IKLimbsController.cpp does not ask it before Calculate())"; exit 1; }
+  awk '/if \(sim_ik_ro\)/ {g = NR} /sim_ik_action\(true, saved/ {a = NR} /return; \/\/ a render-only frame/ {r = NR} /ik->Calculate\(\);/ {c = NR} END {exit !(g && a && r && c && g < a && a < r && r < c)}' "$SRC/src/xrGame/IKLimbsController.cpp" \
+    || { echo "IK SHIFT UNIT: FAIL (sim_ik_guard.h exists but IKLimbsController.cpp does not test the render-only frame, ask the guard and return before Calculate())"; exit 1; }
 else
   echo "sim_ik_guard.h: not in this tree"
 fi

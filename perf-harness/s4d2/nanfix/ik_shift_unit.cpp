@@ -14,8 +14,8 @@
 #ifdef HAVE_SIM_IK_GUARD
 #include "sim_ik_guard.h"
 #else
-enum ESimIkAction { SIM_IK_RUN = 0, SIM_IK_RESTORE, SIM_IK_SKIP };
-static ESimIkAction sim_ik_action(bool, bool, bool) { return SIM_IK_RUN; } // the unfixed code: the IK always runs
+enum ESimIkAction { SIM_IK_RUN = 0, SIM_IK_RESTORE, SIM_IK_OFFSET, SIM_IK_SKIP };
+static ESimIkAction sim_ik_action(bool, bool, bool, bool) { return SIM_IK_RUN; } // the unfixed code: the IK always runs
 #endif
 #include <cstdio>
 #include <cmath>
@@ -27,7 +27,7 @@ static float frame(object_shift& o, bool render_only, bool saved, float target)
     Device.fTimeDelta = render_only ? 0.f : 0.033f;
     if (!render_only)
         Device.fTimeGlobal += 0.033f; // simulated time moves on tick frames only
-    if (sim_ik_action(render_only, saved, saved) == SIM_IK_RUN)
+    if (sim_ik_action(render_only, saved, saved, false) == SIM_IK_RUN)
     {
         ++g_runs;
         o.set_taget(target, 0.f); // PredictObjectShift with a predicted time below EPS_S
@@ -71,12 +71,14 @@ int main()
     bool table = true;
     for (int s = 0; s < 2; ++s)
         for (int e = 0; e < 2; ++e)
-        {
-            table = table && sim_ik_action(true, !!s, !!e) != SIM_IK_RUN;
-            table = table && sim_ik_action(false, !!s, !!e) == SIM_IK_RUN;
-        }
-    table = table && sim_ik_action(true, true, true) == SIM_IK_RESTORE && sim_ik_action(true, true, false) == SIM_IK_SKIP &&
-        sim_ik_action(true, false, false) == SIM_IK_SKIP && sim_ik_action(true, false, true) == SIM_IK_SKIP;
+            for (int bw = 0; bw < 2; ++bw)
+            {
+                table = table && sim_ik_action(true, !!s, !!e, !!bw) != SIM_IK_RUN;   // never on a render-only frame
+                table = table && sim_ik_action(false, !!s, !!e, !!bw) == SIM_IK_RUN;  // always on a tick frame
+                table = table && sim_ik_action(true, false, !!e, !!bw) == SIM_IK_SKIP; // nothing held
+                table = table && sim_ik_action(true, true, true, !!bw) == SIM_IK_RESTORE;
+            }
+    table = table && sim_ik_action(true, true, false, false) == SIM_IK_OFFSET && sim_ik_action(true, true, false, true) == SIM_IK_SKIP;
     std::printf("lever finite %d, IK runs %d (want 2), guard table %d\n", finite ? 1 : 0, g_runs, table ? 1 : 0);
     if (finite && runs_ok && table)
     {
