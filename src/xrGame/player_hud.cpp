@@ -7898,9 +7898,12 @@ bool player_hud::vr_off_hand_place(Fmatrix& xf, bool gun_hand)
 	{
 		Fmatrix W;
 		W.mul_43(xf, B);
-		Msg("* [vr27] frame %u eye %d %s hand: at the controller mode %d fingers %d thumb %s hand_world %.4f %.4f %.4f ctrl_world %.4f %.4f %.4f fwd %.5f %.5f %.5f ctrl_fwd %.5f %.5f %.5f rot %.1f %.1f %.1f",
+		float hpx = -1.f, hpy = -1.f; // the palm's pixel in this eye (the HUD pass's projection)
+		if (!vr_hud_pixel(Hw.c, hpx, hpy))
+			hpx = hpy = -1.f;
+		Msg("* [vr27] frame %u eye %d %s hand: at the controller mode %d fingers %d thumb %s hand_world %.4f %.4f %.4f ctrl_world %.4f %.4f %.4f fwd %.5f %.5f %.5f ctrl_fwd %.5f %.5f %.5f rot %.1f %.1f %.1f px %.1f %.1f",
 			g_vr_track.frame, g_stereo_bench_eye, gun_hand ? "gun" : "off", g_vr_off_hand, src_n, bthumb == BI_NONE ? "none" : K->LL_BoneName_dbg(bthumb), W.c.x, W.c.y, W.c.z, Hw.c.x, Hw.c.y, Hw.c.z, W.k.x, W.k.y, W.k.z, Hw.k.x, Hw.k.y, Hw.k.z,
-			g_vr_off_hand_rot.x, g_vr_off_hand_rot.y, g_vr_off_hand_rot.z);
+			g_vr_off_hand_rot.x, g_vr_off_hand_rot.y, g_vr_off_hand_rot.z, hpx, hpy);
 	}
 	return true;
 }
