@@ -114,7 +114,8 @@ Labels:
   revision 4, plus a 60 s bound on finish()'s own claim-tool calls; nothing about any boot changes (NOTES.md, last
   section). Fixture s4d2_hold_selftest.sh f1f8ee19...: 55/55. OPEN before registration: section 6.4 must gain the hold
   rules (sightings while parked are logged, not stops; the 21:00 cap; release at the park, re-claim at resume, never
-  resume unclaimed), and Security must see this hash.
+  resume unclaimed), and Security must see this hash. DONE 2026-11-29: section 6.4.1 written; Security request filed
+  for 76703a14 and the hold fixture 12b0f8a4.
 
 ## 0. Limits, first
 - **The det harness is not exact for online state or for `::Random`**, even stock against stock (the s4d1 draft,
@@ -710,9 +711,38 @@ would be only 4.9x here, because of the added hashing: flagged, and not COPIED.
 - **After a stop mid-series (box or fault) the series is not resumed.** The state folder and every out/det_<tag> of the
   plan must be new, so a second attempt needs the Overseer's word, the stopped series' folders moved aside by hand
   (kept, named in the result), and a new start of all 16 boots. A box stop is not a retry and uses no part of 6.5.
+### 6.4.1 Hold between boots (added 2026-11-28; driver 76703a14, NOTES.md "Hold mode revision 5")
+A hold parks the series between two boots without voiding it. It exists so the box can be given up (the owner in VR, a
+protected title) without killing a boot or losing the boots already done. Each boot is its own det_run.sh start from the
+same save, and no check here is timed, so a pause between boots changes no boot's input.
+- **Flag:** the file `out/s4d2_state/HOLD` (any kind of file). Set: `mkdir -p out/s4d2_state && echo "reason" >
+  out/s4d2_state/HOLD`. Clear: `rm out/s4d2_state/HOLD`. Only the Overseer or the owner asks for a hold.
+- **Where it is read:** at the top of each slot (after the previous boot is fully recorded, before the gates), and once
+  more as the last step before the boot, after all gates. Also before the first boot and before a `<tag>_r1` retry. A
+  boot in progress is never touched; the flag takes effect after it ends.
+- **At the park:** the claim is released by its id. A parked series holds no claim and renews nothing.
+- **While parked, these are logged and are NOT stops:** a protected title, Roblox, the play lock, an engine in the run
+  tree, an EXCLUSIVE claim or a queue head of another worker. The box may be another job's. A stop while parked never
+  looks at or stops engines in run/prefix.
+- **Resume:** when the flag is gone the driver waits, still parked and unclaimed, until the title and Roblox checks
+  pass (the library's own 180 s sighting memory included), then takes a NEW shared claim with the start's own steps. A
+  refused claim keeps it parked, with a new attempt every 60 s. It never resumes unclaimed. A flag that comes back at any
+  point before the boot returns it to the park (a claim just granted is released). After the re-claim the normal gates
+  run in full, and a refusal there is a normal stop (box) by 6.4.
+- **Cap by the clock:** a park ends as a stop (box) at the first 21:00 local time after it began, whatever state it is
+  in. A re-claim granted at or after that time is not used.
+- **Stops while parked:** a signal, the 21:00 cap, a release that cannot be confirmed, a claim of ours that cannot be
+  told apart from another's. Each is a stop (box): the series is not resumed, and 6.4's last rule applies unchanged.
+- **Not changed by a hold:** the order and switches of every boot, the one-retry rule (a hold may come between an early
+  exit and its `<tag>_r1`; it is still the one retry), every stop rule of 6.4 for a boot, and scoring once at the end.
+- **Reported in the result:** the number of holds, the seconds parked and the refused re-claims (the driver's end line),
+  and between which tags each park fell (the driver's log).
+- **Not shown by the fixtures** (71 cases and mutants, stubs only): the real claim tool's behaviour, a real 21:00 stop,
+  a park across a clock change. A hold in a real series is the first real use.
+
 ### 6.5 One-retry rule
 - **At most one retry in the whole series**, and only for a boot that exited early (det_run.sh rc 4, "engine exited
-  early") with no crash dump. It is run once more right away as `<tag>_r1`, with the same switches (det_tag
+  early") with no crash dump. It is run once more as the next boot (right away, or after a hold, 6.4.1) as `<tag>_r1`, with the same switches (det_tag
   `<tag>_r1`). A timeout or a crash dump is never retried: it stops the series (6.4).
 - The scorer reads `det_<tag>_r1` when it exists and names the substitution.
 - A failure of the retry, or a second early exit anywhere in the series, stops the series (fault).
