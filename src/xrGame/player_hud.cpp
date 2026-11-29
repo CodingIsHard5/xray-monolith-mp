@@ -7768,34 +7768,12 @@ Fvector g_vr_off_hand_rot = {0.f, 0.f, 0.f}; // vr_off_hand_rot: pitch, yaw, rol
 bool player_hud::vr_off_hand_place(Fmatrix& xf, bool gun_hand)
 {
 	static const bool s_old = !!strstr(Core.Params, "-vr_off_hand_old");
-	static int s_hid2[2] = {-1, -1}; // what each arm's upper bones were last set to: -1 unknown, 0 shown, 1 hidden
-	int& s_hidden = s_hid2[gun_hand ? 1 : 0];
 	IKinematics* K = gun_hand ? (m_model ? m_model->dcast_PKinematics() : nullptr) : (m_model_2 ? m_model_2->dcast_PKinematics() : nullptr);
 	vr_grip_info G;
 	const bool can = !s_old && K && !m_attached_items[1] && (!gun_hand || !m_attached_items[0]) && !s_vr_2h_grabbed && g_vr_get_grip && g_vr_get_grip(&G) &&
 		(gun_hand ? G.gun.valid : G.off_aim.valid);
 	const u16 bh = K ? K->LL_BoneID(gun_hand ? "r_hand" : "l_hand") : BI_NONE;
 	const bool on = can && bh != BI_NONE;
-	static IKinematics* s_k2[2] = {nullptr, nullptr};
-	IKinematics*& s_k = s_k2[gun_hand ? 1 : 0];
-	if (K != s_k)
-		s_k = K, s_hidden = -1; // another arms model (outfit change): its bones are as loaded
-	if (K)
-	{
-		const int want = (on && g_vr_off_hand == 0) ? 1 : 0;
-		if (want != s_hidden)
-		{
-			static LPCSTR upl[] = {"l_upperarm", "l_forearm", "l_forearm_twist"}, upr[] = {"r_upperarm", "r_forearm", "r_forearm_twist"};
-			LPCSTR* up = gun_hand ? upr : upl;
-			for (int ui = 0; ui < 3; ++ui)
-			{
-				const u16 b = K->LL_BoneID(up[ui]);
-				if (b != BI_NONE)
-					K->LL_SetBoneVisible(b, want ? FALSE : TRUE, FALSE);
-			}
-			s_hidden = want;
-		}
-	}
 	const bool log = vr_mag_log_window() || vr_log_ev(g_vr_track.frame, false);
 	if (!on)
 	{
@@ -7816,9 +7794,57 @@ bool player_hud::vr_off_hand_place(Fmatrix& xf, bool gun_hand)
 	R.mulB_43(Rz);
 	Hw.mulB_43(R);
 	// the model goes where its hand bone lands on that frame: xf * bone = Hw
+	K->CalculateBones(TRUE);
 	B.set(K->LL_GetTransform(bh));
+	const Fvector wrist = B.c;
+	{
+		// the hand's own frame, from its bones (the hand bone's axes are the modelling tool's, not a hand's): fingers along
+		// the frame's forward, the thumb's side up. Without finger bones the hand bone's own axes are used.
+		const u16 bt = K->LL_BoneID(gun_hand ? "r_finger0" : "l_finger0");
+		u16 bf = K->LL_BoneID(gun_hand ? "r_finger2" : "l_finger2");
+		if (bf == BI_NONE)
+			bf = K->LL_BoneID(gun_hand ? "r_finger1" : "l_finger1");
+		if (bt != BI_NONE && bf != BI_NONE)
+		{
+			Fvector f, t, n;
+			f.sub(K->LL_GetTransform(bf).c, B.c);
+			t.sub(K->LL_GetTransform(bt).c, B.c);
+			if (f.magnitude() > 1e-4f)
+			{
+				f.normalize();
+				t.mad(t, f, -t.dotproduct(f));
+				if (t.magnitude() > 1e-4f)
+				{
+					t.normalize();
+					n.crossproduct(t, f);
+					B.i.set(n), B._14_ = 0.f;
+					B.j.set(t), B._24_ = 0.f;
+					B.k.set(f), B._34_ = 0.f;
+					B.c.lerp(wrist, K->LL_GetTransform(bf).c, 0.5f); // the palm, not the wrist, is at the controller
+				}
+			}
+		}
+	}
 	Bi.invert(B);
 	xf.mul_43(Hw, Bi);
+	if (g_vr_off_hand == 0)
+	{
+		// hand only: every bone that is not the hand or below it is drawn as a point at the wrist, for this frame (the next
+		// bone calculation puts them back). Hiding them with the bone mask would shrink the hand too: a hidden bone's
+		// children are calculated from its zero matrix.
+		Fmatrix Z;
+		Z.scale(0.f, 0.f, 0.f);
+		Z.c.set(wrist);
+		const u16 nb = K->LL_BoneCount();
+		for (u16 b = 0; b < nb; ++b)
+		{
+			u16 a = b;
+			while (a != bh && a != BI_NONE && a < nb)
+				a = K->LL_GetData(a).GetParentID();
+			if (a != bh)
+				K->LL_GetBoneInstance(b).mRenderTransform.set(Z);
+		}
+	}
 	if (log)
 	{
 		Fmatrix W;
