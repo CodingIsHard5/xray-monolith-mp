@@ -1,0 +1,19 @@
+R2 READING
+s4r_off_a: updates 5446 entity-updates 245025 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4r_off_b: updates 5435 entity-updates 244530 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4r_on_a: updates 5444 entity-updates 244935 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4r_on_b: updates 5442 entity-updates 244845 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+CONTROL s4r_off_a vs s4r_off_b: KEYS: 11 updates after the common range (to t 179388) in the longer arm, more than 10
+SCORED s4r_on_a vs s4r_off_a: common range to t 179685 (2 update(s) after it not compared); entity-updates 244935; start state differs 205494 (83.8974 %); OUTPUTS differ 116138 (47.4158 %) on 27 entities
+SCORED s4r_on_a vs s4r_off_a: outputs by field: hx 109297 px 68162 py 97853 pz 64246 hp 0 lv 38237 gv 9869 en 130 ni 4113 hi 9258 sl 0 am 0
+SCORED s4r_on_a vs s4r_off_a: FIRST output difference: t 99 id 19164 fields hx+py
+SCORED s4r_on_a vs s4r_off_a: first start-state difference: t 99 id 19164
+reported s4r_on_a vs s4r_on_b: common range to t 179619 (2 update(s) after it not compared); entity-updates 244845; start state differs 189203 (77.2746 %); OUTPUTS differ 122803 (50.1554 %) on 31 entities
+reported s4r_on_a vs s4r_on_b: outputs by field: hx 112871 px 65982 py 89891 pz 62782 hp 0 lv 23735 gv 4679 en 127 ni 8088 hi 13553 sl 0 am 0
+reported s4r_on_a vs s4r_on_b: FIRST output difference: t 99 id 19164 fields hx+py
+reported s4r_on_a vs s4r_on_b: first start-state difference: t 99 id 19164
+reported s4r_on_b vs s4r_off_b: common range to t 179388 (7 update(s) after it not compared); entity-updates 244530; start state differs 199655 (81.6485 %); OUTPUTS differ 117601 (48.0927 %) on 28 entities
+reported s4r_on_b vs s4r_off_b: outputs by field: hx 107484 px 65892 py 89578 pz 61826 hp 0 lv 29955 gv 5714 en 234 ni 8563 hi 13563 sl 0 am 0
+reported s4r_on_b vs s4r_off_b: FIRST output difference: t 99 id 19188 fields hx+py
+reported s4r_on_b vs s4r_off_b: first start-state difference: t 198 id 21184
+NO VERDICT: the control fails (the stock path does not repeat its own outputs), so a difference in the scored pair says nothing
