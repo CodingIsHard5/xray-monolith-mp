@@ -19,6 +19,8 @@
 #               stock pair (R2_UNPINNED_PCT), and a class: ZERO (all pairs 0), REDUCED (every pair below half of r2's),
 #               UNCHANGED (every pair at or above 0.75 of r2's), UNCLEAR (anything else, or a pair with KEYS).
 R2_UNPINNED_PCT = 38.2706      # r2_reread.txt, CONTROL s4r_off_a vs s4r_off_b, outputs
+ROUND1_ROT_N = (2343, 2376, 2648)        # round 1, rotation-only entity-updates per pair (exploratory script, not this reader)
+ROUND1_REST_PCT = (24.09, 20.36, 23.84)  # round 1, share differing beyond rotation per pair (same source)
 import os, re, sys, tempfile
 
 AL = re.compile(r"NANWIT alive frame (\d+) placements (\d+) bad_tick (\d+) bad_notick (\d+) dt0_placements (\d+) ik_dt0 (\d+)\s*$")
@@ -95,7 +97,7 @@ def read_arm(root, arm):
 
 def compare(a, b):
     r = {"keys": "", "end": 0, "tail": 0, "total": 0, "s": 0, "o": 0, "field": dict((f, 0) for f in OF), "o_ids": set(),
-         "first_o": "", "first_s": ""}
+         "first_o": "", "first_s": "", "rot": 0, "first_rest": ""}
     end = min(max(a["r1"]), max(b["r1"]))
     ta, tb = set(t for t in a["r1"] if t <= end), set(t for t in b["r1"] if t <= end)
     r["end"], r["tail"] = end, max(len(a["r1"]) - len(ta), len(b["r1"]) - len(tb))
@@ -123,6 +125,10 @@ def compare(a, b):
             bad = [f for i, f in enumerate(OF) if x[i] != y[i]]
             for f in bad:
                 r["field"][f] += 1
+            if bad == ["hx"]:
+                r["rot"] += 1
+            elif not r["first_rest"]:
+                r["first_rest"] = "t %d id %d fields %s" % (k[0], k[1], "+".join(bad))
             if not r["first_o"]:
                 r["first_o"] = "t %d id %d fields %s" % (k[0], k[1], "+".join(bad))
     return r
@@ -138,6 +144,9 @@ def line(name, c):
     if c["o"]:
         out.append("%s: outputs by field: %s" % (name, " ".join("%s %d" % (f, c["field"][f]) for f in OF)))
         out.append("%s: FIRST output difference: %s" % (name, c["first_o"]))
+        rest = c["o"] - c["rot"]
+        out.append("%s: ROTATION-ONLY (hx alone differs) %d (%.4f %%); BEYOND ROTATION %d (%.4f %%); first beyond rotation: %s" % (
+            name, c["rot"], 100.0 * c["rot"] / c["total"], rest, 100.0 * rest / c["total"], c["first_rest"] or "-"))
     if c["s"]:
         out.append("%s: first start-state difference: %s" % (name, c["first_s"]))
     return out
@@ -170,6 +179,19 @@ def divergence_class(pcts):
     return "UNCLEAR"
 
 
+def rest_class(pcts):
+    """pcts: per pair, percent of entity-updates that differ beyond rotation, against round 1 (ROUND1_REST_PCT)"""
+    if any(p is None for p in pcts):
+        return "UNCLEAR"
+    if all(p == 0 for p in pcts):
+        return "ZERO"
+    if all(p < 0.5 * min(ROUND1_REST_PCT) for p in pcts):
+        return "REDUCED"
+    if all(p >= 0.75 * min(ROUND1_REST_PCT) for p in pcts):
+        return "UNCHANGED"
+    return "UNCLEAR"
+
+
 def report(root, rnd):
     """-> (text, exit code)"""
     names = ["s4b%d_%s" % (rnd, x) for x in "abc"]
@@ -179,7 +201,7 @@ def report(root, rnd):
         if d is None:
             return "BASELINE READING round %d\nNO VERDICT: %s\n" % (rnd, why), 3
         arms[a] = d
-    out, nan, bad, pcts = [], [], [], []
+    out, nan, bad, pcts, rots, rests = [], [], [], [], [], []
     for a in names:
         d = arms[a]
         al = d["alive"]
@@ -193,6 +215,8 @@ def report(root, rnd):
         out += line("PAIR " + nm, c)
         out.append("FIRST UPDATE %s: %s" % (nm, first_update(arms[names[x]], arms[names[y]])))
         pcts.append(None if (c["keys"] or c["total"] == 0) else 100.0 * c["o"] / c["total"])
+        rots.append(None if (c["keys"] or c["total"] == 0) else c["rot"])
+        rests.append(None if (c["keys"] or c["total"] == 0) else 100.0 * (c["o"] - c["rot"]) / c["total"])
         if c["keys"]:
             bad.append("%s KEYS" % nm)
         elif c["total"] == 0:
@@ -201,6 +225,11 @@ def report(root, rnd):
             bad.append("%s outputs %d start state %d of %d" % (nm, c["o"], c["s"], c["total"]))
     out.append("DIVERGENCE (outputs, share of entity-updates per pair): %s; r2 unpinned stock pair %.4f %%; class %s" % (
         " ".join("KEYS" if p is None else "%.4f %%" % p for p in pcts), R2_UNPINNED_PCT, divergence_class(pcts)))
+    out.append("ROTATION-ONLY per pair: %s; round 1 had %s" % (
+        " ".join("KEYS" if p is None else "%d" % p for p in rots), " ".join("%d" % n for n in ROUND1_ROT_N)))
+    out.append("BEYOND ROTATION (share of entity-updates per pair): %s; round 1 (exploratory script) %s; class %s" % (
+        " ".join("KEYS" if p is None else "%.4f %%" % p for p in rests), " ".join("%.2f %%" % n for n in ROUND1_REST_PCT),
+        rest_class(rests)))
     head = "BASELINE READING round %d\n" % rnd + "\n".join(out) + "\n"
     if nan:
         return head + "NO VERDICT: NaN in %s\n" % " ".join(nan), 3
@@ -267,6 +296,13 @@ def selftest():
         ("class_unchanged", 1, G, dict(ents=[[(10, 5, O), (11, 6, O), (12, 7, O[:1] + (50 + u,) + O[2:])] for u in range(100)]), dict(ents=[[(10, 5, O), (11, 6, O[:1] + (70 + u,) + O[2:]), (12, 7, O)] for u in range(100)]), 1, "class UNCHANGED"),
         ("class_all_reduced", 1, G, dict(ents=mut(5, 1, px=9)), dict(ents=mut(6, 1, px=9)), 1, "class REDUCED"),
         ("class_keys_unclear", 1, G, dict(G, skip=(50,)), G, 1, "KEYS 0.0000 % KEYS; r2 unpinned stock pair 38.2706 %; class UNCLEAR"),
+        ("rot_only_counted", 2, G, G, dict(ents=mut(5, 1, hx=8)), 1, "PAIR s4b2_a vs s4b2_c: ROTATION-ONLY (hx alone differs) 1 (0.3333 %); BEYOND ROTATION 0 (0.0000 %); first beyond rotation: -"),
+        ("rot_only_summary", 2, G, G, dict(ents=mut(5, 1, hx=8)), 1, "ROTATION-ONLY per pair: 0 1 1; round 1 had 2343 2376 2648"),
+        ("rot_only_rest_zero", 2, G, G, dict(ents=mut(5, 1, hx=8)), 1, "0.0000 % 0.0000 % 0.0000 %; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class ZERO"),
+        ("rot_with_other_is_rest", 2, G, G, dict(ents=mut(5, 1, hx=8, px=9)), 1, "ROTATION-ONLY (hx alone differs) 0 (0.0000 %); BEYOND ROTATION 1 (0.3333 %); first beyond rotation: t 1165 id 11 fields hx+px"),
+        ("rest_unchanged", 2, G, dict(ents=[[(10, 5, O), (11, 6, O), (12, 7, O[:1] + (50 + u,) + O[2:])] for u in range(100)]), dict(ents=[[(10, 5, O), (11, 6, O[:1] + (70 + u,) + O[2:]), (12, 7, O)] for u in range(100)]), 1, "33.3333 % 33.3333 % 66.6667 %; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class UNCHANGED"),
+        ("rest_reduced", 2, G, dict(ents=mut(5, 1, px=9)), dict(ents=mut(6, 1, px=9)), 1, "0.3333 % 0.3333 % 0.6667 %; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class REDUCED"),
+        ("rest_keys_unclear", 2, G, dict(G, skip=(50,)), G, 1, "KEYS 0.0000 % KEYS; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class UNCLEAR"),
         ("gap_inside_range", 1, G, dict(G, skip=(50,)), G, 1, "s4b1_a vs s4b1_b KEYS"),
         ("entity_missing", 1, G, G, dict(ents=[es[:2] for es in base]), 1, "s4b1_a vs s4b1_c KEYS"),
         ("nan_event", 1, G, G, dict(G, events=1), 3, "NO VERDICT: NaN in s4b1_c"),

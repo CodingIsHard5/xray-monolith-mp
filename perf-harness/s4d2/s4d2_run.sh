@@ -30,8 +30,8 @@
 #                                           -det_nan_wit -det_r1: s4r_off_a and s4r_off_b = no -det_synth_k (the
 #                                           stock path, twice: the control), s4r_on_a and s4r_on_b = the probe's
 #                                           lever (3 frames per tick), twice. Read by hand, once: r2_read.py.
-#   s4d2_run.sh base    [--preflight-only]  2026-11-29, stock baseline, round BASE_ROUND (PREREG-s4d2-base1.md):
-#                                           three boots of the DIAGNOSTIC exe EXE6 (EXE5 + det-only seed pins), all
+#   s4d2_run.sh base    [--preflight-only]  2026-11-29, stock baseline, round BASE_ROUND (PREREG-s4d2-base<round>.md):
+#                                           three boots of the DIAGNOSTIC exe EXE6 (EXE5 + det-only pins), all
 #                                           the stock path (no -det_synth_k) with -det_nan_wit -det_r1 and the same
 #                                           switches: s4b<round>_a, _b, _c. NO lever boot. Read by hand, once:
 #                                           base_read.py.
@@ -193,10 +193,10 @@ EXE4_SHA=cfa48efb7513fea11d52d3b1333e6b87f2d27028b9e35769f70c9f3b898b5525      #
 R1WIT="-det_r1"               # nanfix mode: the Rule One witness switch, on all three boots
 EXE5=SimTickNanWit3.exe       # r2 mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit e3e0f103f = EXE4's code + the outputs witness R2e; CI run 46257181283)
 EXE5_SHA=1f0b7073790f8fc654ebe492f2d4630be6f81b5fdb9a5b0d8c8ec74b474fd5fb      # its sha256 (64 hex); checked in r2 mode only
-EXE6=SimTickBase1.exe         # base mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit 335671321 = EXE5's code + det-only seed pins, round 1)
-EXE6_SHA=4375266c5498ff9da0ac6585d336e07db291679c35c2981c04c26ecc49b19c67      # its sha256 (64 hex); checked in base mode only; CI run 46265695928
-BASE_ROUND=1                  # base mode: the round (1 to 3); names the boots s4b<round>_a, _b, _c
-BASE_EXTRA=""                 # base mode: extra switches of this round, the same on all three boots (round 1: none)
+EXE6=SimTickBase2.exe         # base mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit 57bb78b70 = EXE5's code + det-only seed pins + det clock pin, round 2)
+EXE6_SHA=92f576354c3f331b55a795268dc766e31059ecafdc0c1c7d976a927089b6ca4f      # its sha256 (64 hex); checked in base mode only; CI run 46273125111
+BASE_ROUND=2                  # base mode: the round (1 to 3); names the boots s4b<round>_a, _b, _c
+BASE_EXTRA=""                 # base mode: extra switches of this round, the same on all three boots (rounds 1 and 2: none)
 IKBW="-det_ik_bitwise"        # nanfix mode: the bitwise-only comparison arm (s4f_bw)
 EXE1=SimTick18.exe            # build 1 exe in run/bin (s4d1's SimTick18.exe), 7b1232ffc or 6acb77044
 EXE1_SHA=40d2d37d810bdd9fdf0a19a094dea621a16a2f164fdb1e1b9d1b209d5a6b09d4           # its sha256
