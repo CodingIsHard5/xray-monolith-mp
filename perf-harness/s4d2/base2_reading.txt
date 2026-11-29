@@ -1,0 +1,26 @@
+BASELINE READING round 2
+s4b2_a: updates 5450 entity-updates 245205 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b2_b: updates 5447 entity-updates 245070 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b2_c: updates 5443 entity-updates 244890 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+PAIR s4b2_a vs s4b2_b: common range to t 179784 (3 update(s) after it not compared); entity-updates 245070; start state differs 145166 (59.2345 %); OUTPUTS differ 46208 (18.8550 %) on 14 entities
+PAIR s4b2_a vs s4b2_b: outputs by field: hx 42392 px 40619 py 30090 pz 39631 hp 0 lv 13375 gv 1771 en 646 ni 4351 hi 5860 sl 0 am 0
+PAIR s4b2_a vs s4b2_b: FIRST output difference: t 18546 id 19320 fields hx+px+py+pz
+PAIR s4b2_a vs s4b2_b: ROTATION-ONLY (hx alone differs) 1040 (0.4244 %); BEYOND ROTATION 45168 (18.4307 %); first beyond rotation: t 18546 id 19320 fields hx+px+py+pz
+PAIR s4b2_a vs s4b2_b: first start-state difference: t 330 id 27871
+FIRST UPDATE s4b2_a vs s4b2_b: t 99: 0 of 45 entities differ in outputs (0 in height only); ids -
+PAIR s4b2_a vs s4b2_c: common range to t 179652 (7 update(s) after it not compared); entity-updates 244890; start state differs 145364 (59.3589 %); OUTPUTS differ 50118 (20.4655 %) on 14 entities
+PAIR s4b2_a vs s4b2_c: outputs by field: hx 45196 px 44116 py 35179 pz 42688 hp 0 lv 19401 gv 3664 en 717 ni 4472 hi 7614 sl 0 am 0
+PAIR s4b2_a vs s4b2_c: FIRST output difference: t 18546 id 19320 fields hx+px+py+pz
+PAIR s4b2_a vs s4b2_c: ROTATION-ONLY (hx alone differs) 935 (0.3818 %); BEYOND ROTATION 49183 (20.0837 %); first beyond rotation: t 18546 id 19320 fields hx+px+py+pz
+PAIR s4b2_a vs s4b2_c: first start-state difference: t 1287 id 19154
+FIRST UPDATE s4b2_a vs s4b2_c: t 99: 0 of 45 entities differ in outputs (0 in height only); ids -
+PAIR s4b2_b vs s4b2_c: common range to t 179652 (4 update(s) after it not compared); entity-updates 244890; start state differs 144939 (59.1853 %); OUTPUTS differ 48431 (19.7766 %) on 14 entities
+PAIR s4b2_b vs s4b2_c: outputs by field: hx 42862 px 40213 py 33359 pz 38182 hp 0 lv 16720 gv 4359 en 408 ni 3955 hi 6436 sl 0 am 0
+PAIR s4b2_b vs s4b2_c: FIRST output difference: t 22275 id 19320 fields hx+px+py+pz
+PAIR s4b2_b vs s4b2_c: ROTATION-ONLY (hx alone differs) 668 (0.2728 %); BEYOND ROTATION 47763 (19.5039 %); first beyond rotation: t 22275 id 19320 fields hx+px+py+pz
+PAIR s4b2_b vs s4b2_c: first start-state difference: t 330 id 27871
+FIRST UPDATE s4b2_b vs s4b2_c: t 99: 0 of 45 entities differ in outputs (0 in height only); ids -
+DIVERGENCE (outputs, share of entity-updates per pair): 18.8550 % 20.4655 % 19.7766 %; r2 unpinned stock pair 38.2706 %; class UNCLEAR
+ROTATION-ONLY per pair: 1040 935 668; round 1 had 2343 2376 2648
+BEYOND ROTATION (share of entity-updates per pair): 18.4307 % 20.0837 % 19.5039 %; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class UNCHANGED
+VERDICT: BASELINE_DIFFERS (s4b2_a vs s4b2_b outputs 46208 start state 145166 of 245070; s4b2_a vs s4b2_c outputs 50118 start state 145364 of 244890; s4b2_b vs s4b2_c outputs 48431 start state 144939 of 244890)
