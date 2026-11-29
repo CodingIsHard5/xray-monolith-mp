@@ -9964,6 +9964,18 @@ static void vr_vest_draw(IDSGraphManager* DM)
 			V.spot[3].x, V.spot[3].y, V.spot[3].z, V.spot_frame[3] ? int(now - V.spot_frame[3]) : -1);
 		s_vr_body_calls = 0;
 		s_vr_body_drawn = 0;
+		// each drawn thing's pixel in this eye (-1 -1: not drawn or not in view), for the picture check
+		float px[4], py[4];
+		for (int i = 0; i < 4; ++i)
+		{
+			const bool d = on && V.thing[i] && V.spot_frame[i] && now - V.spot_frame[i] <= 2;
+			Fvector w;
+			g_vr_track.track_to_world.transform_tiny(w, V.spot[i]); // the thing's box centre
+			if (!d || !vr_hud_pixel(w, px[i], py[i]))
+				px[i] = py[i] = -1.f;
+		}
+		Msg("* [vr28p] frame %u eye %d pouch_px %.2f %.2f hip_px %.2f %.2f sho_px %.2f %.2f pda_px %.2f %.2f", g_vr_track.frame, g_stereo_bench_eye, px[0], py[0], px[1],
+			py[1], px[2], py[2], px[3], py[3]);
 	}
 }
 
