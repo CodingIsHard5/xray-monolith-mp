@@ -7797,18 +7797,48 @@ bool player_hud::vr_off_hand_place(Fmatrix& xf, bool gun_hand)
 	K->CalculateBones(TRUE);
 	B.set(K->LL_GetTransform(bh));
 	const Fvector wrist = B.c;
+	int src_n = 0; // how many finger bones the frame was made from (0: the hand bone's own axes)
+	u16 bthumb = BI_NONE;
 	{
-		// the hand's own frame, from its bones (the hand bone's axes are the modelling tool's, not a hand's): fingers along
-		// the frame's forward, the thumb's side up. Without finger bones the hand bone's own axes are used.
-		const u16 bt = K->LL_BoneID(gun_hand ? "r_finger0" : "l_finger0");
-		u16 bf = K->LL_BoneID(gun_hand ? "r_finger2" : "l_finger2");
-		if (bf == BI_NONE)
-			bf = K->LL_BoneID(gun_hand ? "r_finger1" : "l_finger1");
-		if (bt != BI_NONE && bf != BI_NONE)
+		// the hand's own frame, from its bones (the hand bone's axes are the modelling tool's, not a hand's): the hand
+		// bone's children are the fingers' first bones, whatever they are called; the one whose direction from the wrist is
+		// furthest from the others' mean is the thumb. Fingers along the frame's forward, the thumb's side up, the palm
+		// (half way to the fingers' roots) at the controller. With fewer than three children the bone's own axes are used.
+		const u16 nb = K->LL_BoneCount();
+		u16 kid[8];
+		int nk = 0;
+		for (u16 b = 0; b < nb && nk < 8; ++b)
+			if (K->LL_GetData(b).GetParentID() == bh)
+				kid[nk++] = b;
+		if (nk >= 3)
 		{
-			Fvector f, t, n;
-			f.sub(K->LL_GetTransform(bf).c, B.c);
-			t.sub(K->LL_GetTransform(bt).c, B.c);
+			Fvector d[8], mean;
+			mean.set(0.f, 0.f, 0.f);
+			for (int i = 0; i < nk; ++i)
+			{
+				d[i].sub(K->LL_GetTransform(kid[i]).c, wrist);
+				if (d[i].magnitude() > 1e-4f)
+					d[i].normalize();
+				mean.add(d[i]);
+			}
+			int ti = 0;
+			float worst = 2.f;
+			for (int i = 0; i < nk; ++i)
+			{
+				Fvector rest;
+				rest.sub(mean, d[i]);
+				const float c = rest.magnitude() > 1e-4f ? rest.normalize().dotproduct(d[i]) : 1.f;
+				if (c < worst)
+					worst = c, ti = i;
+			}
+			Fvector f, t, n, root;
+			f.set(0.f, 0.f, 0.f);
+			root.set(0.f, 0.f, 0.f);
+			for (int i = 0; i < nk; ++i)
+				if (i != ti)
+					f.add(d[i]), root.add(K->LL_GetTransform(kid[i]).c);
+			root.div(float(nk - 1));
+			t.sub(K->LL_GetTransform(kid[ti]).c, wrist);
 			if (f.magnitude() > 1e-4f)
 			{
 				f.normalize();
@@ -7820,7 +7850,9 @@ bool player_hud::vr_off_hand_place(Fmatrix& xf, bool gun_hand)
 					B.i.set(n), B._14_ = 0.f;
 					B.j.set(t), B._24_ = 0.f;
 					B.k.set(f), B._34_ = 0.f;
-					B.c.lerp(wrist, K->LL_GetTransform(bf).c, 0.5f); // the palm, not the wrist, is at the controller
+					B.c.lerp(wrist, root, 0.5f);
+					src_n = nk - 1;
+					bthumb = kid[ti];
 				}
 			}
 		}
@@ -7849,8 +7881,8 @@ bool player_hud::vr_off_hand_place(Fmatrix& xf, bool gun_hand)
 	{
 		Fmatrix W;
 		W.mul_43(xf, B);
-		Msg("* [vr27] frame %u eye %d %s hand: at the controller mode %d hand_world %.4f %.4f %.4f ctrl_world %.4f %.4f %.4f fwd %.5f %.5f %.5f ctrl_fwd %.5f %.5f %.5f rot %.1f %.1f %.1f",
-			g_vr_track.frame, g_stereo_bench_eye, gun_hand ? "gun" : "off", g_vr_off_hand, W.c.x, W.c.y, W.c.z, Hw.c.x, Hw.c.y, Hw.c.z, W.k.x, W.k.y, W.k.z, Hw.k.x, Hw.k.y, Hw.k.z,
+		Msg("* [vr27] frame %u eye %d %s hand: at the controller mode %d fingers %d thumb %s hand_world %.4f %.4f %.4f ctrl_world %.4f %.4f %.4f fwd %.5f %.5f %.5f ctrl_fwd %.5f %.5f %.5f rot %.1f %.1f %.1f",
+			g_vr_track.frame, g_stereo_bench_eye, gun_hand ? "gun" : "off", g_vr_off_hand, src_n, bthumb == BI_NONE ? "none" : K->LL_BoneName_dbg(bthumb), W.c.x, W.c.y, W.c.z, Hw.c.x, Hw.c.y, Hw.c.z, W.k.x, W.k.y, W.k.z, Hw.k.x, Hw.k.y, Hw.k.z,
 			g_vr_off_hand_rot.x, g_vr_off_hand_rot.y, g_vr_off_hand_rot.z);
 	}
 	return true;
