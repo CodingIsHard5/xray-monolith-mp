@@ -1017,7 +1017,7 @@ BOOL mt_TaskManager = FALSE;
 // simulation is about to see them. A run with render-only frames (-det_synth_k 2..) and a run without must print the
 // same lines, key by key (the key is the simulated time in ms). Reads only; nothing is calculated or written.
 //   R1 t <dwTimeGlobal> n <entities> nik <entities with ik 1> nan <entities whose root bone has NaN/inf> hb <bones> hw <held items> hs <IK shifts>
-// and, on every 16th update, one line per entity, so that a difference can be put on an entity and a part:
+// and, on every update, one line per entity, so that a difference can be put on an entity and a part:
 //   R1e t <dwTimeGlobal> id <id> ik <-1 no leg IK object, 0, 1> nb <bones> hb <..> hw <..> hs <..>   (hw, hs 0: none)
 // ik 1: this entity's leg IK was calculated since the previous update's line (in the previous simulation update or a
 // frame drawn after it). The R1 line carries nik, the number of such entities.
@@ -1042,8 +1042,7 @@ static void sim_r1_witness()
 	}
 	if (!on || !g_pGameLevel)
 		return;
-	static u32 calls = 0;
-	const bool detail = (calls++ % 16) == 0;
+	const bool detail = true; // every update: a difference in the totals can always be put on an entity
 	u64 hb = 0, hw = 0, hs = 0;
 	u32 n = 0, nan = 0, nik = 0;
 	static u32 prev_t = 0; // Device.dwTimeGlobal at the previous update's line
