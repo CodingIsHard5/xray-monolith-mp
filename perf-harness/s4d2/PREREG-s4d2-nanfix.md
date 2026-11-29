@@ -1,6 +1,8 @@
 # Registration: check of the leg-IK fix, and the first standing Rule One check (three boots)
 
 Written 2026-11-29 before any boot of it. Ordered by the Overseer (rulings on the Rule One sweep and on the fix).
+Amended 2026-11-29 about 05:05, still before any boot: class AFTER narrowed by the Overseer's ruling (section 4),
+its own check R1AFTER added (section 5).
 
 ## 1. What is being checked
 
@@ -31,7 +33,7 @@ Written 2026-11-29 before any boot of it. Ordered by the Overseer (rulings on th
 ## 3. Reading
 
 `python3 -I s4d2/nanfix_read.py root=out out=s4d2/nanfix_reading.txt`, once. No second reading after a reader fix.
-Reader self-test: 31 of 31.
+Reader self-test: 37 of 37.
 
 ## 4. Classes of a difference between `s4f_on` and `s4f_off`
 
@@ -43,12 +45,15 @@ and not in the other. That is a property of gated mode that existed before this 
 |---|---|---|
 | same | hb, hw, hs all equal | |
 | EDGE | they differ and the `ik` flag (leg IK ran since the previous update) differs between the arms | counted, bounded |
-| AFTER | they differ, the flags agree, and this entity had a flag difference earlier in the run (IK state keeps history) | counted, bounded |
+| AFTER | they differ, the flags agree, and this SAME entity had an EDGE update at most 2 s of simulated time earlier (IK state keeps history) | counted separately, own bound |
 | OUT | any other difference | **fails Rule One** |
 
-AFTER is my addition to the Overseer's rule ("entities with no IK that frame must match exactly"): after an EDGE
-update the entity's stored body shift differs even on updates where the IK does not run. It is reported separately.
-An entity with no leg-IK object (`ik -1`) can never be EDGE or AFTER.
+AFTER was my addition; the Overseer accepted it only in this narrow form, because a wider one can swallow real
+divergence. A difference must be gone (exact match) within 2 s of the entity's last EDGE: a difference later than
+that is OUT. For every entity with AFTER updates the reader prints its time to converge (from its last EDGE to the
+first matching update after a difference; "open" when the run ends first). Only an EDGE update (one that differs)
+starts the 2 s; a flag difference with equal values does not. An entity with no leg-IK object (`ik -1`) can never be
+EDGE or AFTER.
 
 ## 5. Checks and decision map
 
@@ -59,9 +64,10 @@ An entity with no leg-IK object (`ik -1`) can never be EDGE or AFTER.
 | ARMS | `s4f_bw` did 0 offsets; `s4f_on` did 0 skips for a different pose | a switch did not take: the run says nothing |
 | R1KEYS | `s4f_on` and `s4f_off`: same update times, same entity ids at each | the lever changes when or which entities exist: fails Rule One |
 | R1OUT | 0 OUT entity-updates | fails Rule One: report first OUT (time, entity, part) |
-| R1EDGE | EDGE + AFTER ≤ 2 % of entity-updates | the view-dependent class is not small: to the Overseer with numbers; no build |
+| R1EDGE | EDGE ≤ 2 % of entity-updates | the view-dependent class is not small: to the Overseer with numbers; no build |
+| R1AFTER | AFTER ≤ 1 % of entity-updates | the after-effect of the view class is not small: to the Overseer with numbers; no build |
 
-PASS = all six. `s4f_bw` against `s4f_off` is reported, not scored. NO VERDICT (named) when a boot is not complete,
+PASS = all seven. `s4f_bw` against `s4f_off` is reported, not scored. NO VERDICT (named) when a boot is not complete,
 a witness is not on exactly once, a line is malformed, or there is nothing to compare.
 
 A PASS shows: no NaN, the fallback is rare, and NPC state at each update equals stock outside the bounded view class.
@@ -77,7 +83,8 @@ It does not show that legs look right on a screen: that is Caden's call (one lin
 | `s4f_bw` skips | 3 to 7 % (the first design would have missed the bound) |
 | R1KEYS passes | 85 % (the nanwit pair had 16144 frames with the lever and about 5380 without: one tick per three frames) |
 | R1OUT passes | **45 %. My weakest prediction.** With the lever, the bones an update starts with were last calculated on a render-only frame; without it, on the previous tick frame. Where that pose differs and the entity is not at the view edge, the difference is OUT. I do not know how often that reaches bone matrices. |
-| R1EDGE passes | 65 %; expected EDGE + AFTER 0.1 to 1 % of entity-updates |
+| R1EDGE passes | 65 %; expected EDGE 0.05 to 0.5 % of entity-updates |
+| R1AFTER passes | 60 %; expected AFTER 0.05 to 0.5 %. The body shift is smoothed over a fraction of a second, so I expect it to converge inside 2 s; if it does not, those updates count as OUT |
 | Verdict | PASS 30 %, FAIL 62 %, NO VERDICT 8 % |
 
 If R1OUT fails, that is a finding about gated mode as a whole (what the simulation reads at the start of an update),
@@ -89,7 +96,9 @@ not only about this fix. It goes to the Overseer with the first OUT line and the
 |---|---|---|---|
 | Boot timeout | 2000 s | probe 321 s; the nanwit boots ran in about 5 min each | about 6x. The R1 lines add log volume: **not measured, flagged.** |
 | FALLBACK ≤ 0.5 % | set by the Overseer | expected 0.05 to 0.3 % | 1.7x to 10x on the expected range. **Reasoned, not measured: flagged.** |
-| R1EDGE ≤ 2 % | mine | expected 0.1 to 1 % | 2x to 20x. **Reasoned, not measured: flagged.** |
+| R1EDGE ≤ 2 % | mine | expected 0.05 to 0.5 % | 4x to 40x. **Reasoned, not measured: flagged.** |
+| R1AFTER ≤ 1 % | set by the Overseer | expected 0.05 to 0.5 % | 2x to 20x. **Reasoned, not measured: flagged.** |
+| AFTER window 2 s | set by the Overseer | body-shift smoothing, a fraction of a second | **not measured, flagged** |
 | Witness lines | `NANWIT alive` and `NANWIT ik` every 512 placements | the nanwit boots had at least 147456 placements | 288x |
 | Log size | one R1e line per entity per update | about 5380 updates times the living entities online (not measured; tens) | **not measured, flagged**: if the log is cut short the third checkpoint line is missing and the reader says NO VERDICT |
 

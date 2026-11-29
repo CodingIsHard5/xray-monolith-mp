@@ -19,11 +19,15 @@
 #   ARMS      s4f_bw: offset 0 (the comparison arm took its switch); s4f_on: skip_diff 0
 #   R1KEYS    s4f_on and s4f_off have the same update times and, at each, the same entity ids
 #   R1OUT     no entity-update differs between s4f_on and s4f_off outside the classes EDGE and AFTER
-#   R1EDGE    EDGE + AFTER entity-updates <= 2 % of all entity-updates
+#   R1EDGE    EDGE entity-updates <= 2 % of all entity-updates
+#   R1AFTER   AFTER entity-updates <= 1 % of all entity-updates
 # Classes of an entity-update whose hb, hw or hs differs between the two arms:
 #   EDGE   the ik flag differs between the arms (leg IK ran in one arm only: the view-dependent IK)
-#   AFTER  the ik flags agree, but this entity had an EDGE update earlier in the run (IK state keeps history)
+#   AFTER  the ik flags agree and this SAME entity had an EDGE update at most 2 s of simulated time earlier
+#          (IK state keeps history). A difference later than 2 s after the entity's last EDGE has not converged: OUT.
 #   OUT    anything else
+# For every entity with AFTER updates the time to converge is printed: from its last EDGE to the first update that
+# matches again after a difference (the longest such time; "open" when the run ends before it matches).
 import os, re, sys, tempfile
 
 ARMS = ("s4f_on", "s4f_bw", "s4f_off")
@@ -34,6 +38,8 @@ R1 = re.compile(r"R1 t (\d+) n (\d+) nik (\d+) nan (\d+) hb ([0-9a-f]{16}) hw ([
 RE = re.compile(r"R1e t (\d+) id (\d+) ik (-1|0|1) nb (\d+) hb ([0-9a-f]{16}) hw ([0-9a-f]{16}) hs ([0-9a-f]{16})\s*$")
 FALLBACK_MAX = 0.005
 EDGE_MAX = 0.02
+AFTER_MAX = 0.01
+AFTER_WINDOW_MS = 2000
 
 
 def read_arm(root, arm):
@@ -114,31 +120,38 @@ def compare(a, b):
         r["why"] = "entity sets differ: %d entity-updates only in the first (first t,id %s), %d only in the second (first %s)" % (
             len(only_a), only_a[:1], len(only_b), only_b[:1])
         return r
-    had_edge = set()
+    last_edge, differing, conv, afters = {}, {}, {}, {}   # per entity id
     for k in sorted(a["e"]):
         x, y = a["e"][k], b["e"][k]
+        t, eid = k
         r["total"] += 1
-        flags_differ = x[0] != y[0]
-        if flags_differ:
-            had_before = k[1] in had_edge
-            had_edge.add(k[1])
         if x[1:] == y[1:]:
             r["same"] += 1
+            if differing.get(eid) and eid in last_edge:
+                conv[eid] = max(conv.get(eid, 0), t - last_edge[eid])
+            differing[eid] = False
             continue
         for i, nm in ((1, "hb"), (2, "hw"), (3, "hs")):
             if x[i] != y[i]:
                 r["part"][nm] += 1
-        if flags_differ:
+        if x[0] != y[0]:
             r["edge"] += 1
-            r["edge_ids"].add(k[1])
-        elif k[1] in had_edge:
+            r["edge_ids"].add(eid)
+            last_edge[eid] = t
+            differing[eid] = True
+        elif eid in last_edge and t - last_edge[eid] <= AFTER_WINDOW_MS:
             r["after"] += 1
+            afters[eid] = afters.get(eid, 0) + 1
+            differing[eid] = True
         else:
             r["out"] += 1
-            r["out_ids"].add(k[1])
+            r["out_ids"].add(eid)
+            differing[eid] = False
             if not r["first_out"]:
-                r["first_out"] = "t %d id %d ik %d/%d parts %s" % (k[0], k[1], x[0], y[0], "+".join(
-                    nm for i, nm in ((1, "hb"), (2, "hw"), (3, "hs")) if x[i] != y[i]))
+                r["first_out"] = "t %d id %d ik %d/%d parts %s%s" % (t, eid, x[0], y[0], "+".join(
+                    nm for i, nm in ((1, "hb"), (2, "hw"), (3, "hs")) if x[i] != y[i]),
+                    " (%d ms after this entity's last EDGE: not converged)" % (t - last_edge[eid]) if eid in last_edge else "")
+    r["conv"] = [(eid, afters[eid], "open" if differing.get(eid) else "%d ms" % conv.get(eid, 0)) for eid in sorted(afters)]
     return r
 
 
@@ -181,11 +194,15 @@ def report(root):
             if scored:
                 fails.append("R1KEYS")
             continue
-        share = (c["edge"] + c["after"]) / c["total"] if c["total"] else 0.0
-        out.append("R1 %s: entity-updates %d same %d EDGE %d AFTER %d OUT %d; EDGE+AFTER %.4f %% (bound %.1f %%); "
-                   "entities with EDGE %d, with OUT %d; differing parts hb %d hw %d hs %d"
+        share = c["edge"] / c["total"] if c["total"] else 0.0
+        ashare = c["after"] / c["total"] if c["total"] else 0.0
+        out.append("R1 %s: entity-updates %d same %d EDGE %d AFTER %d OUT %d; EDGE %.4f %% (bound %.1f %%), AFTER %.4f %% "
+                   "(bound %.1f %%); entities with EDGE %d, with OUT %d; differing parts hb %d hw %d hs %d"
                    % (name, c["total"], c["same"], c["edge"], c["after"], c["out"], 100 * share, 100 * EDGE_MAX,
-                      len(c["edge_ids"]), len(c["out_ids"]), c["part"]["hb"], c["part"]["hw"], c["part"]["hs"]))
+                      100 * ashare, 100 * AFTER_MAX, len(c["edge_ids"]), len(c["out_ids"]), c["part"]["hb"],
+                      c["part"]["hw"], c["part"]["hs"]))
+        for eid, n, cv in c["conv"]:
+            out.append("R1 %s AFTER entity %d: %d updates, time to converge %s" % (name, eid, n, cv))
         if c["out"]:
             out.append("R1 %s FIRST OUT: %s" % (name, c["first_out"]))
         if scored:
@@ -195,6 +212,8 @@ def report(root):
                 fails.append("R1OUT")
             if share > EDGE_MAX:
                 fails.append("R1EDGE")
+            if ashare > AFTER_MAX:
+                fails.append("R1AFTER")
     out.append("VERDICT: %s" % ("PASS" if not fails else "FAIL " + " ".join(fails)))
     return "NANFIX READING\n" + "\n".join(out) + "\n", 1 if fails else 0
 
@@ -257,6 +276,15 @@ def selftest():
         ("out_no_ik_object", dict(ents=mut(7, 2, hb=99)), BW, OFF, 1, "R1OUT"),
         ("edge_one", dict(ents=mut(5, 1, ik=1, hb=99)), BW, OFF, 0, "EDGE 1 AFTER 0 OUT 0"),
         ("edge_then_after", dict(ents=mut2((5, 1, dict(ik=1, hb=99)), (6, 1, dict(hs=98)))), BW, OFF, 0, "EDGE 1 AFTER 1 OUT 0"),
+        ("after_converge_time", dict(ents=mut2((5, 1, dict(ik=1, hb=99)), (6, 1, dict(hs=98)), (7, 1, dict(hs=98)))), BW, OFF, 0,
+         "AFTER entity 11: 2 updates, time to converge 99 ms"),
+        ("after_inside_2s", dict(ents=mut2((5, 1, dict(ik=1, hb=99)), (65, 1, dict(hs=98)))), BW, OFF, 0, "EDGE 1 AFTER 1 OUT 0"),
+        ("after_past_2s_is_out", dict(ents=mut2((5, 1, dict(ik=1, hb=99)), (66, 1, dict(hs=98)))), BW, OFF, 1,
+         "2013 ms after this entity's last EDGE: not converged"),
+        ("after_open_at_end", dict(ents=mut2((97, 1, dict(ik=1, hb=99)), (98, 1, dict(hs=98)), (99, 1, dict(hs=98)))), BW, OFF, 0,
+         "time to converge open"),
+        ("after_at_bound", dict(ents=mut2((5, 1, dict(ik=1, hb=99)), *[(u, 1, dict(hs=98)) for u in (6, 7, 8)])), BW, OFF, 0, "VERDICT: PASS"),
+        ("after_over_bound", dict(ents=mut2((5, 1, dict(ik=1, hb=99)), *[(u, 1, dict(hs=98)) for u in (6, 7, 8, 9)])), BW, OFF, 1, "FAIL R1AFTER"),
         ("after_needs_earlier_edge", dict(ents=mut2((6, 1, dict(ik=1, hb=99)), (5, 1, dict(hs=98)))), BW, OFF, 1, "R1OUT"),
         ("edge_other_entity_no_excuse", dict(ents=mut2((5, 1, dict(ik=1, hb=99)), (6, 0, dict(hs=98)))), BW, OFF, 1, "R1OUT"),
         ("edge_over_bound", dict(ents=mut2(*[(u, 1, dict(ik=1, hb=99)) for u in range(7)])), BW, OFF, 1, "R1EDGE"),
