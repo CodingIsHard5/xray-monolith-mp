@@ -51,7 +51,8 @@ From the nine logs on disk, no boot (`out/spread_exploratory_stdout.txt`, `_marg
 
   At 1.0 the two are {a, c, h}, the whole three-boot branch taken out of the reference (the limit named in
   section 1), and {a, b, g}. A single stock boot is outside on at least one measure in 31 of 252 cases (12 %), on
-  four or more in 2 of 252.
+  four or more in 2 of 252. Three held-out boots together are outside on no measure in 64 of 84 splits, on one or
+  two in 19, on four or more in 1 (1.2 %): that is how often the control would void rule T on stock alone.
 
 ## 3. What is run
 
@@ -110,8 +111,8 @@ whose lever switches are not the stock switches plus `-det_synth_k 3`.
 |---|---|
 | 6 boots complete inside the wall limit, NaN 0, keys shared with the reference | 85 % |
 | All three fresh stock boots pass P | 85 %. A third branch at t 2904 or earlier is possible; nine boots showed two |
-| Fresh stock boots: at least one OUTSIDE on at least one measure (that measure voided) | 30 % (12 % per boot on stock, with six reference boots; nine should be kinder) |
-| Rule T void as a whole | 3 % |
+| Fresh stock boots: at least one OUTSIDE on at least one measure (that measure voided) | 22 % (20 of 84 on stock with six reference boots; nine should be kinder) |
+| Rule T void as a whole | 2 % |
 | All three lever boots fail P | 50 %. On the unpinned exe the lever arm parted from stock at t 99, but so did stock from stock, so that told nothing |
 | GROSS LEVER EFFECT | 40 %. Most likely measure: share with any output differing (unpinned exe: 47 to 48 % lever against stock, 38 % stock against stock, one pair each) |
 | Verdict | DIFFERS IN THE PREFIX and/or GROSS EFFECT 60 %, NO GROSS EFFECT SEEN 28 %, NO VERDICT 12 % |
@@ -127,7 +128,7 @@ Weakest: the lever rows. I have no lever boot on a pinned exe.
 | Log cap | 5 GB | 83 MB per boot | 10x |
 | Disk floor | 45 G | 54 G free | 1.2x, **flagged**: set by the Overseer |
 | Rule T false GROSS EFFECT on stock | at most 5 % (Overseer) | 2 of 84 = 2.4 % at widening 1.0 | 2.1x. Measured on nine boots with six as reference |
-| Rule T void threshold | 4 of 12 measures | one stock boot outside on 4 or more: 2 of 252 | mine, **flagged** |
+| Rule T void threshold | 4 of 12 measures; void rate on stock at most 10 % (Overseer) | three held-out stock boots together outside on 4 or more: 1 of 84 = 1.2 % (the split {a, c, h}); at 2 or more it would be 6 of 84 = 7.1 % | 8x under the 10 % ceiling. `out/spread_exploratory_null_void_stdout.txt` |
 | Rule P times 2871 and 3135 | exact | nine of nine reference boots pass | no margin: exact rule; a fresh stock boot failing it voids P |
 | Reader memory | 15 logs in memory | 9 logs: 3.4 GB peak, 30 s | about 5.6 GB expected; checked against free memory before the reading |
 
