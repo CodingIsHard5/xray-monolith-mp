@@ -23,6 +23,7 @@ public:
 	void PlayLegs(CBlend* b);
 	void Update();
 	float Shift() { return _object_shift.shift(); }
+	u32 SimR1Time() const { return m_sim_r1_t; } // R1 witness only (Level.cpp)
 private:
 	void Calculate();
 	void LimbCalculate(SCalculateData& cd);
