@@ -197,6 +197,8 @@ EXE6=SimTickBase3.exe         # base mode only: the DIAGNOSTIC exe (perf/tick-4d
 EXE6_SHA=2b779119e3ec4415b21fcfef4eb54fa392823ceabe08cb9e4b25ca2fa504c0f3      # its sha256 (64 hex); checked in base mode only; CI run 46281149945
 BASE_ROUND=3                  # base mode: the round (1 to 3); names the boots s4b<round>_a, _b, _c
 BASE_EXTRA=""                 # base mode: extra switches of this round, the same on all three boots (rounds 1 to 3: none)
+BASE_BOOTS="d e f g h i"      # base mode: the boot letters of this run (rounds 1 to 3 ran "a b c"). 2026-11-29 stock spread set
+                              # (PREREG-s4d2-spread.md): six more stock boots of the round 3 exe, s4b3_d ... s4b3_i
 IKBW="-det_ik_bitwise"        # nanfix mode: the bitwise-only comparison arm (s4f_bw)
 EXE1=SimTick18.exe            # build 1 exe in run/bin (s4d1's SimTick18.exe), 7b1232ffc or 6acb77044
 EXE1_SHA=40d2d37d810bdd9fdf0a19a094dea621a16a2f164fdb1e1b9d1b209d5a6b09d4           # its sha256
@@ -340,6 +342,7 @@ fi
 if [ "$MODE" = base ]; then
   case "$EXE6_SHA" in PIN_ME_*) refuse "EXE6_SHA is still the placeholder $EXE6_SHA" ;; esac
   case "$BASE_ROUND" in 1|2|3) ;; *) refuse "BASE_ROUND is '$BASE_ROUND', not 1 to 3" ;; esac
+  case "$BASE_BOOTS" in "a b c"|"d e f g h i") ;; *) refuse "BASE_BOOTS is '$BASE_BOOTS', not 'a b c' or 'd e f g h i'" ;; esac
 fi
 if [ "$MODE" = series ]; then
   for v in NPC TIMEOUT SCORER_SHA SELFTEST_SHA; do
@@ -436,7 +439,7 @@ plan() {   # prints the boot list of this mode, one "tag|exe|lever-or-empty" per
                echo "s4r_off_b|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT | sed 's/^-det_synth_k 3 //')"
                echo "s4r_on_a|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT)"
                echo "s4r_on_b|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT)" ;;
-    base)      for x in a b c; do
+    base)      for x in $BASE_BOOTS; do
                  echo "s4b${BASE_ROUND}_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA | sed 's/^-det_synth_k 3 //')"
                done ;;
     series)
@@ -467,7 +470,7 @@ pins_all || bad=1
 box_ok_display_free "$DISP" || refuse "$BOX_WHY"
 dumps_left && refuse "a crash dump is already in $LOGS ($(ls "$LOGS"/*.mdmp 2>/dev/null | head -3 | tr '\n' ' ')): not this run's; not moved"
 SD=$ST/$MODE$FIXN                # this attempt's state folder: out/s4d2_state/<probe|probe_b|probe_fix<n>|series>, new
-[ "$MODE" = base ] && SD=$ST/base_round$BASE_ROUND   # base: one folder per round (round 2's first launch was refused on round 1's folder)
+[ "$MODE" = base ] && SD=$ST/base_round${BASE_ROUND}_$(echo $BASE_BOOTS | tr -d ' ')   # base: one folder per round (round 2's first launch was refused on round 1's folder)
 [ -e "$SD" ] && refuse "$SD exists (the state folder of $MODE$FIXN must be new)"
 if [ "$MODE" = series ]; then TIMEOUT_RUN=$TIMEOUT; else TIMEOUT_RUN=$TIMEOUT_PROBE; fi
 case "$MODE" in
@@ -514,7 +517,7 @@ case "$MODE" in
     for t in $(plan | cut -d'|' -f1); do
       for f in out/det_$t $LOGS/synth_$t.txt; do [ -e "$f" ] && refuse "$f exists"; done
     done
-    [ "$(plan | wc -l)" = 3 ] || refuse "base does not plan three boots"
+    [ "$(plan | wc -l)" = "$(echo $BASE_BOOTS | wc -w)" ] || refuse "base does not plan one boot per letter of BASE_BOOTS"
     [ "$(plan | cut -d'|' -f2,3 | sort -u | wc -l)" = 1 ] || refuse "the three baseline boots differ in exe or switches"
     case " $(plan | sed -n 1p | cut -d'|' -f3) " in *" -det_synth_k "*) refuse "a baseline boot carries the lever (-det_synth_k)" ;; esac
     [ "$(plan | sed -n 1p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT $R1WIT${BASE_EXTRA:+ $BASE_EXTRA}" ] \
@@ -1083,6 +1086,7 @@ while IFS='|' read -r -u 3 tag exe lv; do
   done
 done 3< "$SD/plan.txt"
 sc=done; stop=""
+[ "$MODE" = base ] && [ "$BASE_BOOTS" != "a b c" ] && { log "all boots of the stock spread set (round $BASE_ROUND exe, boots $BASE_BOOTS) done. Next (by hand, once): python3 -I $S4/spread_read.py root=out hashes=out/base3_xraylog_sha256_before_zstd.txt out=$S4/spread_reading.txt"; finish; }
 [ "$MODE" = base ] && { log "all boots of base round $BASE_ROUND done. Next (by hand, once): python3 -I $S4/base_read.py root=out round=$BASE_ROUND out=$S4/base${BASE_ROUND}_reading.txt"; finish; }
 [ "$MODE" = r2 ] && { log "all boots of r2 done. Next (by hand, once): python3 -I $S4/r2_read.py root=out out=$S4/r2_reading.txt"; finish; }
 [ "$MODE" = nanfix ] && { log "all boots of nanfix done. Next (by hand, once): python3 -I $S4/nanfix_read2.py root=out out=<new file>"; finish; }
