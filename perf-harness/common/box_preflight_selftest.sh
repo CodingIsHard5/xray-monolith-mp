@@ -499,3 +499,7 @@ case_ detrun_wrote_nothing   0 "" "" -- bash -c '! ls -d "$0"/out/det_st_fixture
 echo "shared file sha256 $LIBSHA"
 echo "BOX SELFTEST: $([ $ok = $n ] && echo PASS || echo FAIL) ($ok/$n)"
 echo "output folder: $OUT ($(du -sh "$OUT" | cut -f1))"
+# 2026-11-28: the exit code follows the result (before, the last command was an echo: exit 0 even on FAIL, the same
+# fault found in s4d1_selftest.sh and s4d2_selftest.sh). A crash under `set -u` already ends non-zero before this line.
+[ "$ok" = "$n" ] && [ "$n" -gt 0 ] || exit 1
+exit 0

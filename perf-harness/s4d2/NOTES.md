@@ -275,3 +275,37 @@ fail exit 1. s4d2_selftest.sh is now sha256 d957480e8e0da44e7eac05ac23939b4bfdc9
 (was 8e7e33a93d3e1713...). Scorer and driver unchanged.
 Still open: common/box_preflight_selftest.sh ends on an `echo` too, so it exits 0 on a FAIL (bash only, no hidden
 crash). To fix and re-run when no series of ours is on the box.
+
+## Hold between boots, ported into s4d2_run.sh (2026-11-28, desk only; the driver is still a DRAFT, nothing booted)
+- Limits first. Not registered; Security has not seen this driver revision; no series has used hold mode anywhere.
+  Not tested: the withdraw timeout inside finish() (same 60 s bound as the release, which has a case); the modes probe_b
+  and probe_fix in the hold fixture (probe and series were run); a real 21:00 stop and a park across a DST change; the
+  few ms between the last flag check and the launch of det_run.sh. The re-probe's rename of out/det_s4p_probe happens
+  inside the gates, before the last flag check: after a park the gates run again and skip the rename (read in the code,
+  no case). The flag is not checked before the first claim (s4d1 NOTES 12, N-7).
+- s4d2_run.sh: fd07a9c4... (commit 5629ef4c) -> sha256 2c5b8ac6b37bbedee514154becfdb431aa9d90423d9cadeaa51d1d4419a7cb0e,
+  239 changed lines in 16 hunks. The hold section is s4d1_run_hold.sh revision 4 (s4d1 NOTES 12), flag file
+  out/s4d2_state/HOLD (set: echo "reason" > out/s4d2_state/HOLD; clear: rm that file).
+- New against revision 4, possible because this driver is not registered: finish()'s own release and withdraw run under
+  the same 60 s bound (QR_TO set in finish; helper qr_said names a timeout in the log). A claim tool that hangs for good
+  no longer hangs the stop path: the log says "claim <id> NOT released: the claim tool gave no answer within 60s; it
+  expires by itself".
+- Lines changed outside the hold section: qr() (optional timeout prefix, empty except in the park path and finish),
+  qr_said(), release_mine (after a park only a granted claim's id; timeout text), finish (bound, closes an open park,
+  hold counters in the end and notify lines), on_sig wording, a comment at CLAIM_ID0, withdraw_mine (timeout text).
+  Nothing about any boot: the fixture case noflag_vs_registered runs the pre-port driver (git show 5629ef4c, checked by
+  sha256) beside the new one; boot lines, plan.txt, boots.txt, done.txt and the stub boot order are identical.
+- s4d2_hold_selftest.sh sha256 f1f8ee199f87cf6dba8557acd15538d7a5e41bf33a3bf34b74b75e724df092d0: 55/55 (31 cases, 24
+  mutants), exit 0, my own run 19:42-20:19 (wall 2222 s), folder s4d2/selftest-runs/hold-20261128-194243-1130213.
+  s4d2 has one boot in probe mode, so the cases that need a second boot run in series mode.
+- Test expectations changed during the port with the driver unchanged (two failed full runs before the passing one):
+  mutant runs got their own case folders; the flag-during-gates case checks for a boot before it waits for a park (in
+  probe mode the mutant boots once and ends without parking, so waiting for a park first timed out).
+- s4d2_selftest.sh (scorer only; it does not read the driver) unchanged d957480e...: 88/88, exit 0, folder
+  s4d2/selftest-runs/20261128-194238-1129043.
+- common/box_preflight_selftest.sh DOES read this driver (preflight-only forms, a text scan, functions taken out by
+  text): 195/195 against the ported driver, folder common/selftest-runs/20261128-201955-1708830. Its exit code now
+  follows the result (it ended on an echo: exit 0 even on FAIL); shown by a copy with one case subtracted: FAIL
+  (194/195), exit 1.
+- To do before registration: Security on the new driver hash; the PREREG's stop rules need the hold rules (sightings
+  while parked are logged, not stops; the 21:00 cap; release at the park and re-claim; never resume unclaimed).

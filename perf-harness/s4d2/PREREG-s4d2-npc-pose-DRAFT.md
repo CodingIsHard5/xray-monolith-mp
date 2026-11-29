@@ -107,6 +107,13 @@ Labels:
   1020 s after its start (class fault; det_run.sh's own time outside its LIMIT is <= ~678 s by its bounds). Table 7.
   Test content unchanged.
 
+- 2026-11-28 (hold between boots ported, desk only): **s4d2_run.sh is now sha256
+  2c5b8ac6b37bbedee514154becfdb431aa9d90423d9cadeaa51d1d4419a7cb0e** (was fd07a9c4...). Hold mode as s4d1_run_hold.sh
+  revision 4, plus a 60 s bound on finish()'s own claim-tool calls; nothing about any boot changes (NOTES.md, last
+  section). Fixture s4d2_hold_selftest.sh f1f8ee19...: 55/55. OPEN before registration: section 6.4 must gain the hold
+  rules (sightings while parked are logged, not stops; the 21:00 cap; release at the park, re-claim at resume, never
+  resume unclaimed), and Security must see this hash.
+
 ## 0. Limits, first
 - **The det harness is not exact for online state or for `::Random`**, even stock against stock (the s4d1 draft,
   section 0, [M]). So the exact gates here are only these three:
