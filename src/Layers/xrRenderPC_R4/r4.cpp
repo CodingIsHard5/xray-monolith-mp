@@ -4,6 +4,8 @@
 #include "../../xrEngine/xr_object.h"
 #include "../../xrEngine/CustomHUD.h"
 #include "../../xrEngine/igame_persistent.h"
+#include "../../xrEngine/vr_hooks.h"
+extern ENGINE_API int g_stereo_bench_eye; // the eye being drawn (-1: none, or a mono twin)
 #include "../../xrEngine/environment.h"
 #include "../xrRender/SkeletonCustom.h"
 #include "../xrRender/LightTrack.h"
@@ -124,9 +126,33 @@ static class cl_pos_decompress_params : public R_constant_setup
 	{
 		float VertTan = -1.0f * tanf(deg2rad(Device.fFOV / 2.0f));
 		float HorzTan = - VertTan / Device.fASPECT;
-
-		RCache.set_c(C, HorzTan, VertTan, (2.0f * HorzTan) / (float)Device.dwWidth,
-		             (2.0f * VertTan) / (float)Device.dwHeight);
+		float cx = HorzTan, cy = VertTan, cz = (2.0f * HorzTan) / (float)Device.dwWidth, cw = (2.0f * VertTan) / (float)Device.dwHeight;
+		// GammaVR H2 (Amendment 43, item 5): in a VR eye pass the view is the runtime's, off-centre and of its own size, so
+		// the constants that rebuild a view-space position from depth come from the eye's own projection:
+		// x/z = px * 2/(W P11) - (1 + P31)/P11, y/z = (1 - P32)/P22 - py * 2/(H P22). A centred projection of the flat
+		// camera's size gives the old numbers. -vr_light_old (witness): the old numbers in VR too.
+		if (g_vr_track.active)
+		{
+			static const bool s_old = !!strstr(Core.Params, "-vr_light_old");
+			static const bool s_log = !!strstr(Core.Params, "-vr_dbg_light");
+			const Fmatrix& P = Device.mProject;
+			const float nx = (1.f + P._31) / P._11, ny = -(1.f - P._32) / P._22;
+			const float nz = 2.f / ((float)Device.dwWidth * P._11), nw = -2.f / ((float)Device.dwHeight * P._22);
+			if (s_log)
+			{
+				static u32 s_last[2] = {u32(-1), u32(-1)};
+				const int e = g_stereo_bench_eye == 1 ? 1 : 0;
+				if (s_last[e] != g_vr_track.frame)
+				{
+					s_last[e] = g_vr_track.frame;
+					Msg("* [vr24] frame %u eye %d used %s flat %.6f %.6f %.8f %.8f eye %.6f %.6f %.8f %.8f proj %.6f %.6f %.6f %.6f wh %u %u",
+						g_vr_track.frame, e, s_old ? "flat" : "eye", cx, cy, cz, cw, nx, ny, nz, nw, P._11, P._22, P._31, P._32, Device.dwWidth, Device.dwHeight);
+				}
+			}
+			if (!s_old)
+				cx = nx, cy = ny, cz = nz, cw = nw;
+		}
+		RCache.set_c(C, cx, cy, cz, cw);
 	}
 } binder_pos_decompress_params;
 

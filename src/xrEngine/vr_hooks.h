@@ -95,6 +95,8 @@ struct vr_grip_info
 	// milestone 5 (Amendment 18): the OTHER hand's (off hand's) grip pose of the current frame, tracking space, engine axes
 	// (as located, no lag, no -vr_grip_rot injection, no -vr_gun_on_head); off.valid = false when not located
 	vr_pose off;
+	vr_pose off_aim; // H2: the off hand's place with its aim pose's direction (= off when no aim pose, or -vr_aim_old)
+	vr_pose off_pda; // H2: off_aim turned by the vr_pda_tilt setting about the hand's side axis (the held PDA's pose)
 };
 extern ENGINE_API bool (*g_vr_get_grip)(vr_grip_info* out);
 
@@ -160,6 +162,7 @@ extern ENGINE_API vr_track_state g_vr_track;
 // H1 (Amendment 42): the gun follows the controller's AIM pose; this turns it about the hand's own side axis on top of
 // that (degrees, -90..90, positive = muzzle up). Console setting vr_gun_tilt, kept in the user's settings.
 extern ENGINE_API float g_vr_gun_tilt;
+extern ENGINE_API float g_vr_pda_tilt; // H2 (Amendment 43, item 6)
 
 // -vr_nogun: the weapon HUD model (with the arms) is not drawn in VR frames
 inline bool vr_nogun()

@@ -412,6 +412,17 @@ void IGame_Level::OnRender()
 					// otherwise stays the mono camera; the gun must be seen from this eye
 					if (vr_m3()) Device.mViewHud = Device.mView;
 				}
+				if (vr_frame)
+				{
+					// H2 (Amendment 43, item 5): the inverse projections follow the eye's projection (hud_to_world and
+					// world_to_hud mixed the eye's projection with the flat camera's inverse); restored after the eyes
+					static const bool s_light_old = !!strstr(Core.Params, "-vr_light_old");
+					if (!s_light_old)
+					{
+						Device.mInvProject.invert(Device.mProject);
+						Device.mInvProjectHud.invert(Device.mProjectHud);
+					}
+				}
 				Device.mFullTransform.mul(Device.mProject, Device.mView);
 				Device.mFullTransformHud.mul(Device.mProjectHud, Device.mView);
 				Device.mFullTransformCamAttached.mul(Device.mProjectCamAttached, Device.mView);
@@ -456,6 +467,8 @@ void IGame_Level::OnRender()
 				Device.mFullTransform.mul(Device.mProject, Device.mView);
 				Device.mFullTransformHud.mul(Device.mProjectHud, Device.mView);
 				Device.mFullTransformCamAttached.mul(Device.mProjectCamAttached, Device.mView);
+				Device.mInvProject.invert(Device.mProject);     // (H2: as CCameraManager leaves them)
+				Device.mInvProjectHud.invert(Device.mProjectHud);
 				Device.mFullTransform3DIcons.mul(Device.mProject3DIcons, Device.mView);
 				D3DXMatrixInverse((D3DXMATRIX*)&Device.mInvFullTransform, 0, (D3DXMATRIX*)&Device.mFullTransform);
 				Device.m_pRender->SetCacheXform(Device.mView, Device.mProject);

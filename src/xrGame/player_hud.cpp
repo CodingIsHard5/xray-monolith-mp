@@ -1554,8 +1554,22 @@ static vr_holster_state s_vr_hol = {false, false, {0.20f, 0.60f, 0.05f}, {0.20f,
 // for a 1.66 m standing eye height; kept in the user's settings). "down" is scaled by calibrated height / 1.66, so the
 // places stay on the body of a seated or a short player. The command-line switches, when given, replace the settings.
 Fvector g_vr_hol_hip = {0.20f, 0.60f, 0.05f}, g_vr_hol_sho = {0.20f, 0.10f, -0.15f};
+// H2 (Amendment 43): console settings, kept in the user's settings. vr_pda_air: 1 = a grip press with the PDA in the hand
+// and no surface under it puts the PDA away (default), 0 = it is refused. vr_off_hand: 0 = the off hand alone is drawn at
+// the off controller (default), 1 = hand and forearm. vr_pda_tilt: degrees the held PDA is tipped about the hand's side
+// axis on top of the aim pose.
+int g_vr_pda_air = 1, g_vr_off_hand = 0; // (vr_pda_tilt: g_vr_pda_tilt, xrEngine, used where the hand poses are made)
+float g_vr_pouch_down = 0.60f; // vr_pouch_down: the magazine pouch's distance below the head at 1.66 m of calibrated height
 float vr_calib_height();
 
+// H2 (Amendment 43, item 7): -vr_log_events (the headset launcher gives it): outside the test log windows, the state
+// lines of the grab, reload, holster and body code are still written on every frame with an event and on every 10th
+// frame, so a failed action leaves its reason and its distances in the log.
+static bool vr_log_ev(u32 frame, bool has_event)
+{
+	static const bool s_on = !!strstr(Core.Params, "-vr_log_events");
+	return s_on && (has_event || frame % 10 == 0);
+}
 static void vr_holster_update(const vr_input_info& I, CActor* A, bool allowed, bool grab_gun, bool log)
 {
 	vr_holster_state& S = s_vr_hol;
@@ -1645,7 +1659,7 @@ static void vr_holster_update(const vr_input_info& I, CActor* A, bool allowed, b
 				ev = "empty";
 		}
 	}
-	if (log)
+	if (log || vr_log_ev(I.frame, xr_strcmp(ev, "none") != 0))
 		Msg("* [vr3hol] frame %u on %d slot %u section %s has %d %d grab %d geo %d d_hip %.4f d_sho %.4f event %s hip_track %.4f %.4f %.4f sho_track %.4f %.4f %.4f hand_track %.4f %.4f %.4f",
 			I.frame, can ? 1 : 0, unsigned(cur), sect, has[0] ? 1 : 0, has[1] ? 1 : 0, grab_gun ? 1 : 0, geo ? 1 : 0, d[0], d[1], ev,
 			zc[0].x, zc[0].y, zc[0].z, zc[1].x, zc[1].y, zc[1].z,
@@ -2090,7 +2104,17 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 			// the surface is checked where the screen centre will go (above the hand point), at the held screen's height
 			const Fvector probe = Fvector().set(hw.x, hsc.y, hw.z);
 			if (!vr_pda_surface(probe, sy))
-				ev = "refused_no_surface";
+			{
+				// H2 (Amendment 43, item 2a; Caden's session 2: the PDA took 31 grip presses and could not be put away):
+				// with no surface under it, the press puts the PDA away, anywhere. Setting vr_pda_air 0 = the old refusal.
+				if (g_vr_pda_air)
+				{
+					vr_pda_hide(nullptr);
+					ev = "put_away";
+				}
+				else
+					ev = "refused_no_surface";
+			}
 			else
 			{
 				const vr_pose& G = I.grip[S.hand];
@@ -2140,7 +2164,9 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 	{
 		// the off hand first (step 1), then the gun hand when it is empty
 		int h = -1;
-		if (press[off] && dz[off] <= S.radius)
+		// H2 (Amendment 43, item 2b): a press within the magazine's or the pouch's reach belongs to the reload, not to the PDA
+		const bool rl_reach = s_vr_rl.geo && s_vr_rl.geo_frame + 2 >= I.frame && (s_vr_rl.d_mag <= 0.10f || s_vr_rl.d_pouch <= 0.15f);
+		if (press[off] && dz[off] <= S.radius && !rl_reach)
 			h = off;
 		else if (press[gun] && dz[gun] <= S.radius && gun_empty)
 			h = gun;
@@ -2595,7 +2621,7 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 		}
 	}
 	S.mag_in = !out;
-	if (log)
+	if (log || vr_log_ev(I.frame, xr_strcmp(ev, "none") != 0))
 	{
 		const int ammo = W->GetAmmoElapsed();
 		Msg("* [vr3rl] frame %u mag %s hand_mag %d ammo %d inv %d state %u event %s geo %d d_mag %.4f d_pouch %.4f d_sup %.4f mag_track %.4f %.4f %.4f pouch_track %.4f %.4f %.4f sup_track %.4f %.4f %.4f",
@@ -3773,6 +3799,55 @@ static void vr_loco_update(const vr_input_info& I, CActor* A, bool allowed, bool
 		// body / aim: the active camera's yaw; CActor::g_cl_Orientate copies it into r_torso.yaw (= -cam yaw) on the
 		// actor's next update, and r_model_yaw follows r_torso (at once while moving, else by its turn lerp)
 		cam->yaw += turn;
+	}
+
+	// ---- H2 (Amendment 43, item 4): the game body follows the head in the room. Once per rendered VR frame the actor is
+	// moved toward the point under the head through its own collision body (CPHMovementControl::TryPosition, so walls
+	// stop it), and the play-space offset takes the same step back, so the head stays where it is in the world. Blocked:
+	// the body stays and the head goes on. Not moved: under 1 cm (still head), over 1.5 m (a tracking jump or recentre).
+	// -vr_body_stay (witness): the body stays at the play space's start point, as before.
+	{
+		static const bool s_stay = !!strstr(Core.Params, "-vr_body_stay");
+		static u32 s_done = u32(-1);
+		const bool vrlog = (s_from >= 0 && int(I.frame) >= s_from && int(I.frame) <= s_to) || vr_log_ev(I.frame, false);
+		Fvector need;
+		need.sub(g_vr_track.head_world, g_vr_track.actor_pos);
+		need.y = 0.f;
+		const float nl = need.magnitude();
+		Fvector moved;
+		moved.set(0.f, 0.f, 0.f);
+		LPCSTR what = "still";
+		if (s_stay)
+			what = "off";
+		else if (!ok || !g_vr_track.head0_set || A->Holder())
+			what = "not allowed";
+		else if (s_done == g_vr_track.frame)
+			what = "done this frame";
+		else if (nl > 1.5f)
+			what = "jump";
+		else if (nl >= 0.01f)
+		{
+			s_done = g_vr_track.frame;
+			CPHMovementControl* fmc = A->character_physics_support() ? A->character_physics_support()->movement() : nullptr;
+			if (fmc)
+			{
+				Fvector p0, p1, want;
+				fmc->GetPosition(p0);
+				const float lim = _max(0.01f, 4.f * dt); // 4 m/s at most
+				want.mad(p0, need, nl > lim ? lim / nl : 1.f);
+				fmc->TryPosition(want);
+				fmc->GetPosition(p1);
+				moved.sub(p1, p0);
+				moved.y = 0.f;
+				g_vr_base.pivot_off.x -= moved.x;
+				g_vr_base.pivot_off.z -= moved.z;
+				what = moved.magnitude() < 0.25f * _min(nl, lim) ? "blocked" : "moved";
+			}
+		}
+		if (vrlog && new_read)
+			Msg("* [vr26] frame %u body %s head_w %.4f %.4f actor %.4f %.4f apart %.4f step %.4f %.4f pivot_off %.4f %.4f", I.frame, what,
+				g_vr_track.head_world.x, g_vr_track.head_world.z, g_vr_track.actor_pos.x, g_vr_track.actor_pos.z, nl, moved.x, moved.z,
+				g_vr_base.pivot_off.x, g_vr_base.pivot_off.z);
 	}
 
 	// ---- walking (left stick, either gun hand)
@@ -6620,7 +6695,8 @@ bool player_hud::vr_place_at_grip()
 				hf.normalize();
 				hr.set(hf.z, 0.f, -hf.x);
 				pc.set(g_vr_track.head_world);
-				pc.y -= 0.60f;
+				// H2 (Amendment 43, item 2d): the pouch's "down" scales with the calibrated height, as the holsters' does
+				pc.y -= g_vr_pouch_down * (vr_calib_height() / 1.66f);
 				pc.mad(hr, RS.gun_right ? -0.20f : 0.20f);
 				pc.mad(hf, 0.05f);
 				RS.geo = v2_off_valid;
@@ -7082,6 +7158,19 @@ static void vr_mag_mask(IKinematics* K, u16 b, u64& mask)
 		vr_mag_mask(K, D.GetChild(i).GetSelfID(), mask);
 }
 
+// H2 (Amendment 43, item 2c): the magazine bone of a HUD model: the VR grip config's mag_bone if given, else the first of
+// the known names the model has (the PPSh's drum is "beben"), else "magazine" (not found: logged by the caller).
+static LPCSTR vr_mag_bone_name(IKinematics* K, LPCSTR cfg)
+{
+	if (cfg && cfg[0])
+		return cfg;
+	static LPCSTR names[] = {"magazine", "mag", "beben", "drum", "magazin", "clip"};
+	if (K)
+		for (LPCSTR n : names)
+			if (K->LL_BoneID(n) != BI_NONE)
+				return n;
+	return "magazine";
+}
 static bool vr_mag_log_window()
 {
 	static int s_from = -1, s_to = -1;
@@ -7109,7 +7198,8 @@ void player_hud::vr_mag_draw(IDSGraphManager* DM)
 	{
 		vr_mag_reset();
 		V.gun = K;
-		const u16 b = K->LL_BoneID(S.cfg_bone[0] ? S.cfg_bone : "magazine");
+		LPCSTR bone_name = vr_mag_bone_name(K, S.cfg_bone);
+		const u16 b = K->LL_BoneID(bone_name);
 		if (b != BI_NONE && K->LL_BoneCount() <= 64)
 		{
 			V.bone = b;
@@ -7117,7 +7207,7 @@ void player_hud::vr_mag_draw(IDSGraphManager* DM)
 			// a magazine bone found hidden on a gun reloaded by hand was hidden here earlier (the gun was put away with its magazine out)
 			V.hid = S.active && !K->LL_GetBoneVisible(b);
 		}
-		Msg("* [vr3mag] model %s magazine bone %s: %s", item->m_sect_name.c_str(), S.cfg_bone[0] ? S.cfg_bone : "magazine",
+		Msg("* [vr3mag] model %s magazine bone %s: %s", item->m_sect_name.c_str(), bone_name,
 			V.bone != BI_NONE ? "found" : "none (nothing is hidden or drawn for this item)");
 		// milestone 8c: the round bones (ours from the VR config, else the game's bullet_bones), only those under the magazine bone
 		V.rnd_n = 0;
@@ -7270,13 +7360,13 @@ void player_hud::vr_mag_draw(IDSGraphManager* DM)
 	const bool hide = S.active && !S.mag_in && V.cache_ok && !s_nohide; // not remembered yet: shown until it is
 	if (hide)
 	{
-		item->set_bone_visible(S.cfg_bone[0] ? S.cfg_bone : "magazine", FALSE, TRUE);
+		item->set_bone_visible(vr_mag_bone_name(item->m_model, S.cfg_bone), FALSE, TRUE);
 		V.hid = true;
 	}
 	else if (V.hid) // only what was hidden here is shown again; a bone hidden by an animation or a script is left alone
 	{
 		V.hid = false;
-		item->set_bone_visible(S.cfg_bone[0] ? S.cfg_bone : "magazine", TRUE, TRUE);
+		item->set_bone_visible(vr_mag_bone_name(item->m_model, S.cfg_bone), TRUE, TRUE);
 		if (item->m_parent_hud_item && item->m_parent_hud_item->has_object())
 			if (CWeapon* w = smart_cast<CWeapon*>(&item->m_parent_hud_item->object()))
 			{
@@ -7491,7 +7581,9 @@ static void vr_pda_draw(IDSGraphManager* DM)
 		return;
 	// the pose of the hand holding it (step 2): the off hand's, or the gun hand's (G.gun: the converted grip pose)
 	const int gun_h = G.hand == 'R' ? 1 : 0;
-	const vr_pose& HP = (S.hand == gun_h) ? G.gun : G.off;
+	// H2 (Amendment 43, item 6): in the off hand the copy follows the hand's AIM direction turned by vr_pda_tilt (G.off_pda),
+	// as the gun does in the gun hand; with the grip pose's axes it sat about 60 degrees off on real controllers (point 8)
+	const vr_pose& HP = (S.hand == gun_h) ? G.gun : G.off_pda;
 	if (!HP.valid && !S.placed)
 		return;
 	const bool right = S.hand == 1;
@@ -7655,6 +7747,67 @@ static void vr_pda_draw(IDSGraphManager* DM)
 	}
 }
 
+Fvector g_vr_off_hand_rot = {0.f, 0.f, 0.f}; // vr_off_hand_rot: pitch, yaw, roll (degrees) of the drawn off hand about the hand's own axes
+bool player_hud::vr_off_hand_place(Fmatrix& xf)
+{
+	static const bool s_old = !!strstr(Core.Params, "-vr_off_hand_old");
+	static int s_hidden = -1; // what the arm's upper bones were last set to: -1 unknown, 0 shown, 1 hidden
+	IKinematics* K = m_model_2 ? m_model_2->dcast_PKinematics() : nullptr;
+	vr_grip_info G;
+	const bool can = !s_old && K && !m_attached_items[1] && !s_vr_2h_grabbed && g_vr_get_grip && g_vr_get_grip(&G) && G.off_aim.valid;
+	const u16 bh = K ? K->LL_BoneID("l_hand") : BI_NONE;
+	const bool on = can && bh != BI_NONE;
+	static IKinematics* s_k = nullptr;
+	if (K != s_k)
+		s_k = K, s_hidden = -1; // another arms model (outfit change): its bones are as loaded
+	if (K)
+	{
+		const int want = (on && g_vr_off_hand == 0) ? 1 : 0;
+		if (want != s_hidden)
+		{
+			static LPCSTR up[] = {"l_upperarm", "l_forearm", "l_forearm_twist"};
+			for (LPCSTR n : up)
+			{
+				const u16 b = K->LL_BoneID(n);
+				if (b != BI_NONE)
+					K->LL_SetBoneVisible(b, want ? FALSE : TRUE, FALSE);
+			}
+			s_hidden = want;
+		}
+	}
+	const bool log = vr_mag_log_window() || vr_log_ev(g_vr_track.frame, false);
+	if (!on)
+	{
+		if (log)
+			Msg("* [vr27] frame %u eye %d off hand: on the gun (%s)", g_vr_track.frame, g_stereo_bench_eye, s_old ? "-vr_off_hand_old" : !K ? "no model" :
+				m_attached_items[1] ? "item in hand 1" : s_vr_2h_grabbed ? "two-handed" : bh == BI_NONE ? "no l_hand bone" : "no off hand pose");
+		return false;
+	}
+	// hand frame in the world: the off controller's place, the aim pose's axes, then the setting's turn (Ry * Rx * Rz)
+	Fmatrix H, Hw, Ry, Rx, Rz, R, B, Bi;
+	vr_pose_matrix(G.off_aim, H);
+	Hw.mul_43(g_vr_track.track_to_world, H);
+	Ry.rotateY(deg2rad(g_vr_off_hand_rot.y));
+	Rx.rotateX(-deg2rad(g_vr_off_hand_rot.x));
+	Rz.rotateZ(deg2rad(g_vr_off_hand_rot.z));
+	R.mul_43(Ry, Rx);
+	R.mulB_43(Rz);
+	Hw.mulB_43(R);
+	// the model goes where its hand bone lands on that frame: xf * bone = Hw
+	B.set(K->LL_GetTransform(bh));
+	Bi.invert(B);
+	xf.mul_43(Hw, Bi);
+	if (log)
+	{
+		Fmatrix W;
+		W.mul_43(xf, B);
+		Msg("* [vr27] frame %u eye %d off hand: at the controller mode %d hand_world %.4f %.4f %.4f ctrl_world %.4f %.4f %.4f fwd %.5f %.5f %.5f ctrl_fwd %.5f %.5f %.5f rot %.1f %.1f %.1f",
+			g_vr_track.frame, g_stereo_bench_eye, g_vr_off_hand, W.c.x, W.c.y, W.c.z, Hw.c.x, Hw.c.y, Hw.c.z, W.k.x, W.k.y, W.k.z, Hw.k.x, Hw.k.y, Hw.k.z,
+			g_vr_off_hand_rot.x, g_vr_off_hand_rot.y, g_vr_off_hand_rot.z);
+	}
+	return true;
+}
+
 void player_hud::render_hud(IDSGraphManager* DM)
 {
 	if (g_vr_track.active)
@@ -7700,7 +7853,19 @@ void player_hud::render_hud(IDSGraphManager* DM)
 	}
 
 	DM->add_Dynamic(m_model->dcast_RenderVisual(), &m_transform);
-	DM->add_Dynamic(m_model_2->dcast_RenderVisual(), &m_transform_2);
+	// GammaVR H2 (Amendment 43, item 1; Caden: "left hand invisible", both arms stuck to the gun): while the off hand is
+	// not on the gun, the off arm's model is drawn at the off controller instead of on the gun: its hand bone sits at the
+	// controller's place, turned as the hand points (the aim pose) plus the vr_off_hand_rot setting. vr_off_hand 0 = the
+	// hand alone (the arm's upper bones hidden), 1 = hand and forearm. Two-handed grab, an item in hand 1, or
+	// -vr_off_hand_old (witness): on the gun as before.
+	const Fmatrix* off_xf = &m_transform_2;
+	if (g_vr_track.active && g_vr_track.head0_set)
+	{
+		static Fmatrix s_xf;
+		if (vr_off_hand_place(s_xf))
+			off_xf = &s_xf;
+	}
+	DM->add_Dynamic(m_model_2->dcast_RenderVisual(), off_xf);
 
 	if (m_attached_items[0])
 		m_attached_items[0]->render(DM, vis_rot ? &m_vr_draw_xform[0] : nullptr);

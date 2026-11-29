@@ -958,6 +958,30 @@ namespace
 		out->xr_quat[3] = raw.orientation.w;
 		out->lag = vr.grip_lag;
 		out->off = vr.grip[1 - vr.gun_hand]; // milestone 5: off hand, current frame
+		// H2 (Amendment 43, items 1 and 6): the off hand's place with its AIM pose's direction (what the hand points along;
+		// on real controllers the grip pose's axes are about 60 degrees from it). The grip pose when no aim pose was located
+		// or with -vr_aim_old.
+		out->off_aim = out->off;
+		if (!vr.aim_old && out->off.valid && vr.aim[1 - vr.gun_hand].valid)
+		{
+			const vr_pose& AO = vr.aim[1 - vr.gun_hand];
+			out->off_aim.qx = AO.qx, out->off_aim.qy = AO.qy, out->off_aim.qz = AO.qz, out->off_aim.qw = AO.qw;
+		}
+		out->off_pda = out->off_aim;
+		if (out->off_aim.valid && g_vr_pda_tilt != 0.f)
+		{
+			Fmatrix m;
+			vr_pose_matrix(out->off_aim, m);
+			float t = g_vr_pda_tilt;
+			clamp(t, -90.f, 90.f);
+			const float c = cosf(deg2rad(t)), s = sinf(deg2rad(t));
+			Fvector k2, j2;
+			k2.mul(m.k, c);
+			k2.mad(m.j, s);
+			j2.mul(m.j, c);
+			j2.mad(m.k, -s);
+			vr_matrix_quat(m.i, j2, k2, out->off_pda.qx, out->off_pda.qy, out->off_pda.qz, out->off_pda.qw);
+		}
 		// -vr_grip_lag: the pose the gun is placed with is the one of grip_lag frames ago (the oldest kept if fewer)
 		vr_pose placed = out->runtime;
 		if (vr.grip_lag > 0 && vr.grip_ring_count > 0)

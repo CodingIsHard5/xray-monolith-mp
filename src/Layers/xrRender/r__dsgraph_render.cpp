@@ -5,6 +5,7 @@
 #include "../../xrEngine/igame_persistent.h"
 #include "../../xrEngine/environment.h"
 #include "../../xrEngine/CustomHUD.h"
+#include "../../xrEngine/vr_hooks.h"
 
 #include "FBasicVisual.h"
 #include "CHudInitializer.h"
@@ -73,6 +74,16 @@ public:
 		Fmatrix project;
 		project.build_projection(deg2rad(fov), Device.fASPECT, R_VIEWPORT_NEAR,
 			g_pGamePersistent->Environment().CurrentEnv->far_plane);
+		// GammaVR H2 (Amendment 43, item 5): in a VR eye pass the item keeps the eye's own view shape and centre; only its
+		// size changes, by the ratio the custom field of view has to the flat camera's (a centred projection put these
+		// items at the same screen place in both eyes). -vr_light_old (witness): as before.
+		if (g_vr_track.active && !strstr(Core.Params, "-vr_light_old"))
+		{
+			const float k = tanf(deg2rad(Device.fFOV) * 0.5f) / tanf(deg2rad(fov) * 0.5f);
+			project = saved_project;
+			project._11 *= k;
+			project._22 *= k;
+		}
 		if (near_depth) RImplementation.rmNear();
 		Device.mFullTransform.mul(project, Device.mView);
 		RCache.set_xform_project(project);

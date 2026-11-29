@@ -23,6 +23,7 @@
 #include "HUDManager.h"
 
 #include "script_attachment_manager.h"
+#include "../xrEngine/vr_hooks.h"
 
 ENGINE_API extern float psHUD_FOV_def;
 int g_nearwall = NW_FOV;
@@ -558,6 +559,20 @@ void CHudItem::UpdateNearWall()
 
 void CHudItem::UpdateCL()
 {
+	// GammaVR H2 (Amendment 43, item 3; Caden: "Stow animations still play"): in VR the player's own item does not wait for
+	// the flat game's put-away and draw animations: the state ends on the first update after it began, through the item's
+	// own end-of-animation path. -vr_anim_old (witness): the old wait.
+	if (vr_m3_vr() && (GetState() == eHiding || GetState() == eShowing) && !object().Remote())
+	{
+		static const bool s_old = !!strstr(Core.Params, "-vr_anim_old");
+		CActor* VA = s_old ? nullptr : smart_cast<CActor*>(object().H_Parent());
+		if (VA && VA == Actor())
+		{
+			const u32 st = GetState();
+			Msg("* [vr25] frame %u item %s state %s ended at once", g_vr_track.frame, object().cNameSect().c_str(), st == eHiding ? "hiding" : "showing");
+			OnAnimationEnd(st);
+		}
+	}
 	if (m_current_motion_def)
 	{
 		const xr_vector<motion_marks>& marks = m_current_motion_def->marks;

@@ -1396,6 +1396,9 @@ public:
 // taken again at the next VR read (registered only with -vr_m3 -vr_openxr)
 void vr_stand_calibrate_request(); // player_hud.cpp
 extern Fvector g_vr_hol_hip, g_vr_hol_sho; // player_hud.cpp (H1)
+extern int g_vr_pda_air, g_vr_off_hand; // player_hud.cpp (H2)
+extern float g_vr_pouch_down;
+extern Fvector g_vr_off_hand_rot;
 
 class CCC_VrStandCalibrate : public IConsole_Command
 {
@@ -2728,6 +2731,12 @@ void CCC_RegisterCommands()
 		CMD4(CCC_Float, "vr_gun_tilt", &g_vr_gun_tilt, -90.f, 90.f);
 		CMD4(CCC_Vector3, "vr_holster_hip", &g_vr_hol_hip, Fvector().set(-1.f, -1.f, -1.f), Fvector().set(1.f, 2.f, 1.f));
 		CMD4(CCC_Vector3, "vr_holster_shoulder", &g_vr_hol_sho, Fvector().set(-1.f, -1.f, -1.f), Fvector().set(1.f, 2.f, 1.f));
+		// GammaVR H2 (Amendment 43): see player_hud.cpp
+		CMD4(CCC_Integer, "vr_pda_air", &g_vr_pda_air, 0, 1);
+		CMD4(CCC_Integer, "vr_off_hand", &g_vr_off_hand, 0, 1);
+		CMD4(CCC_Float, "vr_pda_tilt", &g_vr_pda_tilt, -90.f, 90.f);
+		CMD4(CCC_Float, "vr_pouch_down", &g_vr_pouch_down, 0.f, 2.f);
+		CMD4(CCC_Vector3, "vr_off_hand_rot", &g_vr_off_hand_rot, Fvector().set(-180.f, -180.f, -180.f), Fvector().set(180.f, 180.f, 180.f));
 
 #ifndef MASTER_GOLD
 	CMD1(CCC_ALifeTimeFactor, "al_time_factor");		// set time factor

@@ -382,6 +382,7 @@ public:
 	void clear_hand_pose(u8 hand, float accrue = 0.f, float falloff = 0.f);
 	void render_hud(IDSGraphManager* DM);
 	bool vr_place_at_grip(); // GammaVR milestone 3: moves the whole HUD rig so the held item sits at the controller grip pose
+	bool vr_off_hand_place(Fmatrix& xf); // GammaVR H2: the off arm drawn at the off controller
 	void vr_log_gun_pixels(); // GammaVR milestone 3b: logging only (pixels of the held item's origin and muzzle per eye)
 	bool vr_update_vis_rot(); // GammaVR milestone 3b: -vr_vis_rot test control (rotates only the drawn item models)
 	void vr_log_gun_bones(); // GammaVR milestone 3b: bone list of the held item and the -vr_barrel_bones visible axis
