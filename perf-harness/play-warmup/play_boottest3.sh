@@ -22,7 +22,28 @@ cd "$(dirname "$0")/.."; T="$HOME/.claude/overseer/tools"; W=engineperf; O=out/p
 [ -d "$G" ] || { echo "missing $G"; exit 2; }
 S=out/play_boottest3_state; mkdir "$S" || exit 2
 "$T/quiet-required.sh" check 2>/dev/null | awk -v w=$W '$1=="HELD:" && $4==w{f=1} END{exit !f}' || "$T/quiet-required.sh" want $W >/dev/null 2>&1
-until ! grep -q EXCLUSIVE "$HOME/.claude/overseer/QUIET-REQUIRED" && ! "$T/protected-title-check.sh" >/dev/null 2>&1 && ! pgrep -x sober >/dev/null && \
+# 2026-11-29 (ops sweep quiet-direct-readers-20261129, Overseer order): the gate below was FAIL-OPEN. `! grep -q` read
+# rc 2 (unreadable file) as clear, only slot 1 was read, and `! checker` read any checker failure as "no title".
+# Now: excl_clear 0 = no EXCLUSIVE in any slot file | 1 = one names EXCLUSIVE | 2 = cannot tell (logged). A missing
+# slot file is no claim (the claim tool deletes it on release). title_clear 0 only on the checker's exit 1.
+# Anything but 0 keeps waiting. Stub test: tools/play_boottest3_gate_selftest.sh.
+: "${QDIR:=$HOME/.claude/overseer}"
+excl_clear() {
+  local f r e
+  for f in "$QDIR/QUIET-REQUIRED" "$QDIR"/QUIET-REQUIRED-[0-9]*; do
+    case "${f##*/}" in QUIET-REQUIRED) ;; *) case "${f##*/QUIET-REQUIRED-}" in ''|*[!0-9]*) continue ;; esac ;; esac
+    { [ -e "$f" ] || [ -L "$f" ]; } || continue
+    { [ -f "$f" ] && [ -r "$f" ]; } || { echo "gate: $f is not a readable file: cannot tell" >&2; return 2; }
+    e=$(command grep -q EXCLUSIVE -- "$f" 2>&1); r=$?
+    case $r in 0) return 1 ;; 1) ;; *) echo "gate: grep rc $r on $f: $e: cannot tell" >&2; return 2 ;; esac
+  done
+  return 0
+}
+title_clear() {
+  local r; "$T/protected-title-check.sh" >/dev/null 2>&1; r=$?
+  case $r in 1) return 0 ;; 0) return 1 ;; *) echo "gate: title checker exit $r: cannot tell" >&2; return 2 ;; esac
+}
+until excl_clear && title_clear && ! pgrep -x sober >/dev/null && \
       "$T/quiet-required.sh" claim $W 25 "shared: headless Xvfb boot test of the play launcher (Warm18, warm-up on)" 2>&1 | grep -q '^claimed'; do sleep 60; done
 "$T/quiet-required.sh" withdraw $W >/dev/null 2>&1
 XV=""; trap '[ -n "$XV" ] && kill "$XV" 2>/dev/null; WINEPREFIX="'"$RUN"'/prefix_play" wineserver -k >/dev/null 2>&1; "$T/quiet-required.sh" withdraw $W >/dev/null 2>&1; "$T/quiet-required.sh" release $W >/dev/null 2>&1' EXIT
