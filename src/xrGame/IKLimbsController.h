@@ -55,6 +55,7 @@ private:
 	u32 m_sim_ik_noffset = 0; // counter only: render-only frames of this skeleton whose incoming pose differed
 	u64 m_sim_ik_hin = 0; // checksum of the pose the tick's IK was handed
 	xr_vector<Fmatrix> m_sim_ik_t, m_sim_ik_r, m_sim_ik_h; // mTransform, mRenderTransform, mTransformHidden after the tick's IK
+	u32 m_sim_r1_t = 0; // R1 witness only: Device.dwTimeGlobal + 1 of the last IK calculation (0: none yet)
 	xr_vector<Fmatrix> m_sim_ik_p; // mTransform as handed to the tick's IK (before it)
 
 

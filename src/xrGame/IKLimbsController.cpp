@@ -25,6 +25,7 @@
 // with at least one offset; max_offset: the most offsets on one skeleton.
 u32 g_sim_ik_run_tick = 0, g_sim_ik_restore = 0, g_sim_ik_offset = 0, g_sim_ik_skip_nosave = 0, g_sim_ik_skip_diff = 0;
 u32 g_sim_ik_skel_offset = 0, g_sim_ik_max_offset = 0;
+int g_sim_r1_on = 0; // Level.cpp sim_r1_witness (TEST ONLY, -det_mode -det_r1)
 static const u16 SIM_IK_MAX_BONES = 64; // a loaded model has at most 64 bones (the visibility mask is 64 bits)
 
 // TEST ONLY comparison arm: -det_mode -det_ik_bitwise (read once)
@@ -503,6 +504,8 @@ void _stdcall CIKLimbsController::IKVisualCallback(IKinematics* K)
                             }
 
                             ik->Calculate();
+                            if (g_sim_r1_on)
+                                ik->m_sim_r1_t = Device.dwTimeGlobal + 1;
                             if (sim_ik_on && g_sim_view_tick != 0)
                             {
                                 ++g_sim_ik_run_tick;
