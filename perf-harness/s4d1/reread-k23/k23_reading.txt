@@ -1,0 +1,6 @@
+K23 VS STOCK RE-READ (counters_diff.py 5f2cf91df575ecf1e853c9f7b32b8fd18f72262155f2dd9416977d0c7ccbd61f)
+s4d_l2a vs s4d_s1: C at cp1,2,3 [0 0 0]
+s4d_l2b vs s4d_s1: C at cp1,2,3 [0 0 0]
+s4d_l3 vs s4d_s1: C at cp1,2,3 [0 0 0]
+s4d_l2w vs s4d_s1: C at cp1,2,3 [0 0 0]
+VERDICT: ALL_ZERO
