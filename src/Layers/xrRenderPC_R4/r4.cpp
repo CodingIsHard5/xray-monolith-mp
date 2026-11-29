@@ -145,8 +145,9 @@ static class cl_pos_decompress_params : public R_constant_setup
 				if (s_last[e] != g_vr_track.frame)
 				{
 					s_last[e] = g_vr_track.frame;
-					Msg("* [vr24] frame %u eye %d used %s flat %.6f %.6f %.8f %.8f eye %.6f %.6f %.8f %.8f proj %.6f %.6f %.6f %.6f wh %u %u",
-						g_vr_track.frame, e, s_old ? "flat" : "eye", cx, cy, cz, cw, nx, ny, nz, nw, P._11, P._22, P._31, P._32, Device.dwWidth, Device.dwHeight);
+					Msg("* [vr24] frame %u eye %d used %s flat %.6f %.6f %.8f %.8f eye %.6f %.6f %.8f %.8f proj %.6f %.6f %.6f %.6f wh %u %u view %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.6f %.5f %.5f %.5f",
+						g_vr_track.frame, e, s_old ? "flat" : "eye", cx, cy, cz, cw, nx, ny, nz, nw, P._11, P._22, P._31, P._32, Device.dwWidth, Device.dwHeight, Device.mView._11, Device.mView._12, Device.mView._13, Device.mView._21, Device.mView._22,
+						Device.mView._23, Device.mView._31, Device.mView._32, Device.mView._33, Device.mView._41, Device.mView._42, Device.mView._43);
 				}
 			}
 			if (!s_old)

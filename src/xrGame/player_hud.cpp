@@ -7860,6 +7860,31 @@ void player_hud::render_hud(IDSGraphManager* DM)
 {
 	if (g_vr_track.active)
 		vr_dbg_base_log(false, g_vr_track.frame); // GammaVR diagnostic, only with -vr_dbg_base
+	if (g_vr_track.active && g_vr_track.frame == 320)
+	{
+		// GammaVR H2 check E5b (TEST ONLY, -vr_light_pts "x,z;x,z;..."): the ground's height under each declared world
+		// place, once, so the checker can find the same ground point in both eyes' pictures
+		static bool s_done = false;
+		LPCSTR q = s_done ? nullptr : strstr(Core.Params, "-vr_light_pts ");
+		s_done = true;
+		int i = 0;
+		for (q = q ? q + 14 : nullptr; q && i < 16; ++i)
+		{
+			float x, z;
+			if (sscanf(q, "%f,%f", &x, &z) != 2)
+				break;
+			collide::rq_result R;
+			Fvector st;
+			st.set(x, Device.vCameraPosition.y + 0.5f, z);
+			if (Level().ObjectSpace.RayPick(st, Fvector().set(0.f, -1.f, 0.f), 6.f, collide::rqtStatic, R, nullptr))
+				Msg("* [vr24g] point %d ground %.4f %.4f %.4f", i, x, st.y - R.range, z);
+			else
+				Msg("* [vr24g] point %d ground none (%.4f %.4f)", i, x, z);
+			q = strchr(q, ';');
+			if (q)
+				++q;
+		}
+	}
 	if (g_vr_track.active && g_vr_track.head0_set)
 		vr_pda_draw(DM); // GammaVR milestone 10a: the PDA in the free hand (drawn with or without a held item)
 		vr_item_draw(DM); // GammaVR milestone 11a: a consumable in the off hand
