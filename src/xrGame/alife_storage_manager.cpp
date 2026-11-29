@@ -43,8 +43,11 @@ CALifeStorageManager::~CALifeStorageManager()
 	*g_last_saved_game = 0;
 }
 
+void vr_loose_to_boxes(LPCSTR why); // GammaVR H3a, player_hud.cpp: a loose magazine is VR state; its rounds become ammo boxes before a save
+
 void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 {
+	vr_loose_to_boxes("a save");
 	PROF_EVENT();
 	LPCSTR game_saves_path = FS.get_path("$game_saves$")->m_Path;
 

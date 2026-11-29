@@ -2243,9 +2243,18 @@ bool canRenderLegs(CActor* actor, CHolderCustom* m_holder) noexcept
         && !actor->m_FPCam;
 };
 
+bool vr_body_hidden(); // GammaVR H3a (Amendment 44, item 5), player_hud.cpp: in VR the first-person body, legs and their shadow are not drawn
+void vr_body_note(bool drawn);
+
 void CActor::renderable_Render(IDSGraphManager* DM)
 {
 	VERIFY(_valid(XFORM()));
+	if (cam_active == eacFirstEye && vr_body_hidden())
+	{
+		vr_body_note(false);
+		return;
+	}
+	vr_body_note(true);
 
     // leg shadows are disabled for DX8 and DX9
     bool validRendererForShadow = (::Render->get_generation() == ::Render->GENERATION_R2) && (::Render->get_dx_level() != 0x00090000);

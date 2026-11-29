@@ -1559,6 +1559,199 @@ Fvector g_vr_hol_hip = {0.20f, 0.60f, 0.05f}, g_vr_hol_sho = {0.20f, 0.10f, -0.1
 // the off controller (default), 1 = hand and forearm. vr_pda_tilt: degrees the held PDA is tipped about the hand's side
 // axis on top of the aim pose.
 int g_vr_pda_air = 1, g_vr_off_hand = 0; // (vr_pda_tilt: g_vr_pda_tilt, xrEngine, used where the hand poses are made)
+// H3a (Amendment 44) settings. vr_walk_dir: head (default) = the stick's forward is the head's heading, hand = the off
+// controller's. vr_wrist: 1 = the wrist display is drawn with the hand-only drawing too (default 0: it has no forearm to
+// sit on). vr_mag_assist: 1 = a held magazine within 18 cm of the well goes in (default 0: 10 cm, as before).
+u32 g_vr_walk_dir = 0;
+int g_vr_wrist = 0, g_vr_mag_assist = 0;
+// vr_body: 1 = the first-person body, legs and their shadow are drawn in VR as before (default 0: a floating vest instead).
+// vr_vest: 0 = no vest either. -vr_body_old (old sets): body drawn, no vest, whatever the settings say.
+int g_vr_body = 0, g_vr_vest = 1;
+static u32 s_vr_body_calls = 0, s_vr_body_drawn = 0; // CActor::renderable_Render calls / of those drawn, since the last [vr28] line
+static bool vr_body_old()
+{
+	static const bool v = !!strstr(Core.Params, "-vr_body_old");
+	return v;
+}
+bool vr_body_hidden()
+{
+	return g_vr_track.active && !vr_body_old() && g_vr_body == 0;
+}
+void vr_body_note(bool drawn)
+{
+	++s_vr_body_calls;
+	if (drawn)
+		++s_vr_body_drawn;
+}
+// The vest (item 5): a model under the head and a visible thing at each grab place. The places are the ones the grabs
+// themselves use (tracking space), recorded where they are computed: 0 magazine pouch, 1 hip holster, 2 shoulder holster,
+// 3 the PDA's place. The heading is the grabs' own: the head's horizontal forward.
+struct vr_vest_state
+{
+	Fvector head, hf;
+	u32 head_frame;
+	Fvector spot[4];
+	u32 spot_frame[4];
+	bool tried;
+	IRenderVisual* vest;
+	IRenderVisual* thing[4];
+	Fmatrix vest_xf, thing_xf[4];
+};
+static vr_vest_state s_vr_vest = {};
+static void vr_vest_reset()
+{
+	vr_vest_state& V = s_vr_vest;
+	if (V.vest)
+		::Render->model_Delete(V.vest);
+	for (int i = 0; i < 4; ++i)
+		if (V.thing[i])
+			::Render->model_Delete(V.thing[i]);
+	V = vr_vest_state();
+}
+static void vr_vest_head(const Fvector& head, const Fvector& hf)
+{
+	s_vr_vest.head.set(head);
+	s_vr_vest.hf.set(hf);
+	s_vr_vest.head_frame = g_vr_track.frame + 1; // +1: 0 = never
+}
+static void vr_vest_spot(int i, const Fvector& p)
+{
+	s_vr_vest.spot[i].set(p);
+	s_vr_vest.spot_frame[i] = g_vr_track.frame + 1;
+}
+// H3a (Amendment 44, item 2): the loose magazine. A magazine let go away from the pouch and the gun stays a magazine: it
+// leaves the hand with the hand's velocity, falls, comes to rest on the ground under it, is drawn (a copy of the hand
+// magazine's model state, vr_loose_draw) and keeps its rounds. The off hand's grip within 10 cm takes it back while its
+// own gun is held. It is VR state, not a game object. Declared limits: one at a time (a second release turns the first
+// into ammo boxes where it lies); its rounds become ammo boxes at its place before a save, when the level's HUD goes
+// away, and when the actor is more than 30 m from it. -vr_mag_loose_off: H2's behaviour (ammo boxes at once; witness).
+struct vr_loose_mag
+{
+	bool on, rest, snap;     // snap: the draw side has yet to copy the hand magazine's model state
+	xr_vector<CCartridge> cart;
+	u16 gun;                 // the gun it belongs to (object id)
+	Fvector pos, pos0, vel;  // world: where it is, where it left the hand, its velocity
+	u32 still;               // game updates at rest
+	IRenderVisual* vis;
+	IKinematics* K;
+	u16 nb;
+	u64 mask;
+	Fmatrix bone[64];
+	Fmatrix xf0, xf;         // the model's transform at the release / as drawn
+};
+static vr_loose_mag s_vr_loose = {};
+static Fvector s_vr_loose_hp[8];
+static float s_vr_loose_ht[8];
+static u32 s_vr_loose_hn = 0;
+static bool vr_loose_off()
+{
+	static const bool v = !!strstr(Core.Params, "-vr_mag_loose_off");
+	return v;
+}
+static void vr_loose_hist(const Fvector& hand_world)
+{
+	s_vr_loose_hp[s_vr_loose_hn & 7].set(hand_world);
+	s_vr_loose_ht[s_vr_loose_hn & 7] = Device.fTimeGlobal;
+	++s_vr_loose_hn;
+}
+void vr_loose_model_delete(); // below, with the drawing
+// the loose magazine's rounds become ammo boxes where it lies (through its gun if that is still the actor's; else the stock)
+void vr_loose_to_boxes(LPCSTR why)
+{
+	vr_loose_mag& L = s_vr_loose;
+	if (!L.on)
+		return;
+	const u32 n = u32(L.cart.size());
+	CObject* O = g_pGameLevel ? Level().Objects.net_Find(L.gun) : nullptr;
+	CWeaponMagazined* G = O ? smart_cast<CWeaponMagazined*>(O) : nullptr;
+	int dropped = 0;
+	if (G && n)
+		dropped = G->VrMagDrop(L.cart, L.pos);
+	Msg("%s [vr3loose] to ammo boxes (%s): %u rounds, %d put on the ground at %.4f %.4f %.4f%s", (G || !n) ? "*" : "!", why, n, dropped, L.pos.x, L.pos.y, L.pos.z,
+		(G || !n) ? "" : " NOT DONE: its gun is gone, the rounds are lost");
+	L.cart.clear();
+	L.on = false;
+	vr_loose_model_delete();
+}
+static void vr_loose_start(xr_vector<CCartridge>& hand_cart, u16 gun, const Fvector& hand_world, u32 frame)
+{
+	vr_loose_mag& L = s_vr_loose;
+	if (L.on)
+		vr_loose_to_boxes("a second magazine was let go");
+	L.cart.clear();
+	L.cart.swap(hand_cart);
+	L.gun = gun;
+	L.pos.set(hand_world);
+	L.pos0.set(hand_world);
+	L.vel.set(0.f, 0.f, 0.f);
+	// the hand's velocity: over the samples of the last 0.12 s
+	if (s_vr_loose_hn >= 2)
+	{
+		const u32 last = (s_vr_loose_hn - 1) & 7;
+		u32 first = last;
+		for (u32 k = 1; k < 8 && k < s_vr_loose_hn; ++k)
+		{
+			const u32 i = (s_vr_loose_hn - 1 - k) & 7;
+			if (s_vr_loose_ht[last] - s_vr_loose_ht[i] > 0.12f)
+				break;
+			first = i;
+		}
+		const float dt = s_vr_loose_ht[last] - s_vr_loose_ht[first];
+		if (first != last && dt > 1e-4f)
+		{
+			L.vel.sub(s_vr_loose_hp[last], s_vr_loose_hp[first]);
+			L.vel.div(dt);
+			if (L.vel.magnitude() > 8.f)
+				L.vel.set_length(8.f);
+		}
+	}
+	L.rest = false;
+	L.still = 0;
+	L.snap = true;
+	L.on = true;
+	Msg("* [vr3loose] frame %u loose: %u rounds, gun %u, at %.4f %.4f %.4f v %.4f %.4f %.4f", frame, u32(L.cart.size()), unsigned(gun), L.pos.x, L.pos.y, L.pos.z,
+		L.vel.x, L.vel.y, L.vel.z);
+}
+// once per game update: the fall, the rest, the 30 m rule
+static void vr_loose_step(u32 frame, CActor* A, bool log)
+{
+	vr_loose_mag& L = s_vr_loose;
+	if (!L.on)
+		return;
+	if (A && A->Position().distance_to(L.pos) > 30.f)
+	{
+		vr_loose_to_boxes("the actor is more than 30 m away");
+		return;
+	}
+	if (!L.rest)
+	{
+		const float dt = _min(Device.fTimeDelta, 0.05f);
+		Fvector prev = L.pos;
+		L.vel.y -= 19.62f * dt; // the game's gravity for items (as B2c's released items)
+		L.pos.mad(L.vel, dt);
+		// the ground under it: a ray down from above where it was
+		collide::rq_result R;
+		Fvector st;
+		st.set(L.pos.x, _max(prev.y, L.pos.y) + 0.30f, L.pos.z);
+		const float reach = st.y - L.pos.y + 0.03f;
+		if (Level().ObjectSpace.RayPick(st, Fvector().set(0.f, -1.f, 0.f), reach, collide::rqtStatic, R, nullptr))
+		{
+			L.pos.y = st.y - R.range + 0.03f; // lying on the ground, its centre 3 cm up
+			L.vel.set(0.f, 0.f, 0.f);
+			L.rest = true;
+			Msg("* [vr3loose] frame %u at rest at %.4f %.4f %.4f (%.4f m from the release point)", frame, L.pos.x, L.pos.y, L.pos.z, L.pos.distance_to(L.pos0));
+		}
+		else if (L.pos0.y - L.pos.y > 50.f) // fell out of the world: nothing is lost
+			vr_loose_to_boxes("no ground under it");
+	}
+	else
+		++L.still;
+	if (log && L.on)
+		Msg("* [vr3loose] frame %u state on 1 rest %d still %u rounds %u pos %.4f %.4f %.4f", frame, L.rest ? 1 : 0, L.still, u32(L.cart.size()), L.pos.x, L.pos.y, L.pos.z);
+}
+static u32 s_vr_rl_late = 0; // frame at which the stock is counted again after a put-back into the pouch (0 = none)
+static float vr_mag_in_r() { return g_vr_mag_assist ? 0.18f : 0.10f; }
+static float vr_mag_far_r() { return vr_mag_in_r() + 0.04f; } // the hand must have left the well by this much before a push-in
 float g_vr_pouch_down = 0.60f; // vr_pouch_down: the magazine pouch's distance below the head at 1.66 m of calibrated height
 float vr_calib_height();
 
@@ -1627,7 +1820,9 @@ static void vr_holster_update(const vr_input_info& I, CActor* A, bool allowed, b
 			zc[z].mad(hr, side * o[0]);
 			zc[z].mad(hf, o[2]);
 			d[z] = I.grip[gun].pos.distance_to(zc[z]);
+			vr_vest_spot(1 + z, zc[z]);
 		}
+		vr_vest_head(I.head.pos, hf);
 	}
 	LPCSTR ev = "none";
 	u16 cur = NO_ACTIVE_SLOT;
@@ -1973,6 +2168,8 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 		S.zone_track.set(I.head.pos);
 		S.zone_track.y -= S.zone_down;
 		S.zone_track.mad(hf, S.zone_fwd);
+		vr_vest_spot(3, S.zone_track);
+		vr_vest_head(I.head.pos, hf);
 		S.off_track.set(I.grip[off].pos);
 		S.head_track.set(I.head.pos);
 		for (int h = 0; h < 2; ++h)
@@ -2419,6 +2616,7 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 	S.gun_right = I.gun != 0;
 	CWeaponMagazined* W = (A && allowed) ? smart_cast<CWeaponMagazined*>(A->inventory().ActiveItem()) : nullptr;
 	S.active = W && vr_reload_manual(W);
+	vr_loose_step(I.frame, A, log); // H3a: the loose magazine falls and rests whatever is in the hand
 	const bool press = grab && !S.prev_grab, release = !grab && S.prev_grab;
 	S.prev_grab = grab;
 	LPCSTR ev = "none";
@@ -2517,6 +2715,8 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 	}
 	const bool geo = S.geo && S.geo_frame + 2 >= I.frame;
 	const bool ready = !W->IsPending();
+	if (geo)
+		vr_loose_hist(S.off_world);
 	bool q_now = false; // the queued pull is carried out this frame (the gun is ready, the grip still held)
 	if (S.q_on && ready && grab && !out && !S.hand_mag)
 	{
@@ -2526,7 +2726,7 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 	}
 	if (geo || q_now)
 	{
-		if (S.hand_mag && S.d_mag > 0.14f)
+		if (S.hand_mag && S.d_mag > vr_mag_far_r())
 			S.hand_far = true;
 		if (press && !ready && !S.q_on && !out && !S.hand_mag && S.d_pouch > 0.15f && S.d_mag <= 0.10f && S.d_mag < S.d_sup)
 		{
@@ -2537,17 +2737,40 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 		}
 		if (press || q_now)
 		{
-			if (!q_now && S.d_pouch <= 0.15f)
+			if (!q_now && !S.simple && !S.hand_mag && s_vr_loose.on && s_vr_loose.gun == id && S.off_world.distance_to(s_vr_loose.pos) <= 0.10f)
 			{
+				// H3a: the loose magazine is taken back, with the rounds it kept
+				S.hand_cart.clear();
+				S.hand_cart.swap(s_vr_loose.cart);
+				s_vr_loose.on = false;
+				vr_loose_model_delete();
+				S.hand_gun = id;
+				S.hand_mag = true;
+				S.hand_far = S.d_mag > vr_mag_far_r();
+				mev = "loose_take";
+				ev = "loose_take";
+			}
+			else if (!q_now && S.d_pouch <= 0.15f)
+			{
+				bool got = true;
 				if (!S.simple && !S.hand_mag)
 				{
 					W->VrMagFromInventory(S.hand_cart); // 8b: the fresh magazine takes its rounds now
 					S.hand_gun = id;
 					mev = "pouch_take";
+					got = !S.hand_cart.empty(); // H3a (Amendment 44, item 1): no rounds in the stock, no magazine
 				}
-				S.hand_mag = true;
-				S.hand_far = S.d_mag > 0.14f;
-				ev = "pouch";
+				if (got)
+				{
+					S.hand_mag = true;
+					S.hand_far = S.d_mag > vr_mag_far_r();
+					ev = "pouch";
+				}
+				else
+				{
+					mev = "pouch_empty";
+					ev = "pouch_empty";
+				}
 			}
 			else if (!out && !S.hand_mag && ready && (q_now || (S.d_mag <= 0.10f && S.d_mag < S.d_sup)))
 			{
@@ -2566,7 +2789,7 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 				ev = "out";
 			}
 		}
-		else if (grab && S.hand_mag && S.hand_far && out && ready && S.d_mag <= 0.10f)
+		else if (grab && S.hand_mag && S.hand_far && out && ready && S.d_mag <= vr_mag_in_r())
 		{
 			if (S.simple)
 				W->VrFillMagazine();
@@ -2593,8 +2816,9 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 			{
 				W->VrMagToInventory(S.hand_cart); // into the pouch as it is: the rounds go back to the stock
 				mev = "pouch_put";
+				s_vr_rl_late = I.frame + 30; // H3a item 8: new boxes arrive some frames later; the count is logged again then
 			}
-			else if (geo && out && ready && S.d_mag <= 0.10f)
+			else if (geo && out && ready && S.d_mag <= vr_mag_in_r())
 			{
 				W->VrMagPut(S.hand_cart); // let go at the gun: back in
 				it = std::find(S.out.begin(), S.out.end(), id);
@@ -2604,9 +2828,15 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 				ev = "in";
 				mev = "in";
 			}
+			else if (geo && !vr_loose_off())
+			{
+				vr_loose_start(S.hand_cart, id, S.off_world, I.frame); // H3a: let go anywhere else: it stays a magazine
+				mev = "loose";
+				ev = "loose";
+			}
 			else if (geo)
 			{
-				S.dropped += W->VrMagDrop(S.hand_cart, S.off_world); // let go anywhere else: on the ground, as ammo
+				S.dropped += W->VrMagDrop(S.hand_cart, S.off_world); // -vr_mag_loose_off: on the ground, as ammo
 				mev = "drop";
 			}
 			else
@@ -2622,6 +2852,11 @@ static void vr_reload_update(const vr_input_info& I, CActor* A, bool allowed, bo
 		}
 	}
 	S.mag_in = !out;
+	if (s_vr_rl_late && I.frame >= s_vr_rl_late)
+	{
+		s_vr_rl_late = 0;
+		Msg("* [vr3rl] frame %u inv_late %d (the stock 30 frames after a put-back)", I.frame, W->GetSuitableAmmoTotal() - W->GetAmmoElapsed());
+	}
 	if (log || vr_log_ev(I.frame, xr_strcmp(ev, "none") != 0))
 	{
 		const int ammo = W->GetAmmoElapsed();
@@ -3407,8 +3642,10 @@ bool vr_walk_get(Fvector& dir, float& k)
 
 static bool vr_walk_head()
 {
-	static const bool v = !!strstr(Core.Params, "-vr_walk_head");
-	return v;
+	// H3a (Caden, 2026-11-29): the head is the default. -vr_walk_hand (old sets) or the setting vr_walk_dir hand give the
+	// off controller's heading; -vr_walk_head forces the head whatever the setting says.
+	static const bool s_head = !!strstr(Core.Params, "-vr_walk_head"), s_hand = !!strstr(Core.Params, "-vr_walk_hand");
+	return s_head || (!s_hand && g_vr_walk_dir == 0);
 }
 static bool vr_turn_smooth()
 {
@@ -6724,6 +6961,7 @@ bool player_hud::vr_place_at_grip()
 				inv.invert(g_vr_track.track_to_world);
 				inv.transform_tiny(RS.mag_track, mp);
 				inv.transform_tiny(RS.pouch_track, pc);
+				vr_vest_spot(0, RS.pouch_track);
 				inv.transform_tiny(RS.sup_track, sp2);
 				// a hand holding a magazine, or placed where a grip press belongs to the reload, does not start a two-handed grab
 				rl_claims = RS.active && (RS.hand_mag || (RS.geo && (RS.d_pouch <= 0.15f || (RS.mag_in && RS.d_mag <= 0.10f && RS.d_mag < RS.d_sup)))) || vr_item_claims() || vr_bp_claims(); // 11a: an item in (or being taken by) the off hand; 12a: the backpack
@@ -7148,10 +7386,14 @@ void vr_mag_reset()
 
 static void vr_pda_reset(); // milestone 10a, below
 static void vr_wrist_draw(IDSGraphManager* DM); // milestone 10c, at the end of this file
+static void vr_vest_draw(IDSGraphManager* DM);  // H3a, at the end of this file
+static void vr_loose_draw(IDSGraphManager* DM); // H3a, before vr_mag_draw
 
 // called when the HUD is destroyed (level unload): nothing of the reload state is carried into another game
 void vr_reload_reset()
 {
+	vr_loose_to_boxes("the HUD is going away"); // H3a: nothing is lost with the level
+	vr_vest_reset();
 	vr_pda_reset();
 	vr_item_reset(); // milestone 11a
 	vr_bp_reset(); // milestone 12a
@@ -7200,6 +7442,77 @@ static bool vr_mag_log_window()
 	return s_from >= 0 && int(g_vr_track.frame) >= s_from && int(g_vr_track.frame) <= s_to;
 }
 
+// H3a: the loose magazine's own model: a second copy of the gun's HUD model with the hand magazine's bone state as it
+// was when it left the hand (so a weapon change does not touch it), moved with the magazine.
+void vr_loose_model_delete()
+{
+	vr_loose_mag& L = s_vr_loose;
+	if (L.vis)
+	{
+		if (L.K)
+			for (u16 b = 0; b < L.nb; ++b)
+				L.K->LL_GetBoneInstance(b).reset_callback();
+		::Render->model_Delete(L.vis);
+	}
+	L.vis = nullptr;
+	L.K = nullptr;
+	L.nb = 0;
+}
+static void vr_loose_snap(LPCSTR hud_sect)
+{
+	vr_loose_mag& L = s_vr_loose;
+	vr_mag_vis& V = s_vr_mv;
+	if (!L.on || !L.snap)
+		return;
+	L.snap = false;
+	vr_loose_model_delete();
+	if (!V.copy || V.bone == BI_NONE)
+	{
+		Msg("! [vr3loose] no hand magazine model to copy for %s: the loose magazine is not drawn", hud_sect);
+		return;
+	}
+	::Render->hud_loading = true;
+	L.vis = ::Render->model_Create(pSettings->r_string(hud_sect, "item_visual"));
+	::Render->hud_loading = false;
+	L.K = L.vis ? L.vis->dcast_PKinematics() : nullptr;
+	if (!L.K || L.K->LL_BoneCount() != V.copy->LL_BoneCount() || L.K->LL_BoneCount() > 64)
+	{
+		Msg("! [vr3loose] no model for the loose magazine of %s", hud_sect);
+		vr_loose_model_delete();
+		return;
+	}
+	L.nb = L.K->LL_BoneCount();
+	L.mask = V.mask;
+	for (u16 b = 0; b < L.nb; ++b)
+	{
+		L.bone[b].set(V.copy_bone[b]);
+		L.K->LL_GetBoneInstance(b).set_callback(bctCustom, vr_mag_bone_cb, &L.bone[b], TRUE);
+	}
+	L.K->LL_SetBonesVisible(L.mask);
+	L.xf0.set(V.copy_xf);
+	Msg("* [vr3loose] model made from %s (%u bones)", hud_sect, u32(L.nb));
+}
+static void vr_loose_draw(IDSGraphManager* DM)
+{
+	vr_loose_mag& L = s_vr_loose;
+	const bool draw = L.on && L.vis && L.K;
+	if (draw)
+	{
+		L.xf.set(L.xf0);
+		L.xf.c.add(Fvector().sub(L.pos, L.pos0)); // moved as the magazine moved since it left the hand; turned as it was then
+		L.K->CalculateBones_Invalidate();
+		L.K->CalculateBones(TRUE);
+		DM->add_Dynamic(L.vis, &L.xf);
+	}
+	if (vr_mag_log_window() && L.on)
+	{
+		float px = -1.f, py = -1.f;
+		if (!vr_hud_pixel(L.pos, px, py))
+			px = py = -1.f;
+		Msg("* [vr3loosev] frame %u eye %d drawn %d pos %.4f %.4f %.4f px %.2f %.2f", g_vr_track.frame, g_stereo_bench_eye, draw ? 1 : 0, L.pos.x, L.pos.y, L.pos.z, px, py);
+	}
+}
+
 void player_hud::vr_mag_draw(IDSGraphManager* DM)
 {
 	vr_reload_state& S = s_vr_rl;
@@ -7224,6 +7537,11 @@ void player_hud::vr_mag_draw(IDSGraphManager* DM)
 		}
 		Msg("* [vr3mag] model %s magazine bone %s: %s", item->m_sect_name.c_str(), bone_name,
 			V.bone != BI_NONE ? "found" : "none (nothing is hidden or drawn for this item)");
+		if (V.bone != BI_NONE) // H3a: where the magazine bone sits in the model (bind pose), to set mag_fwd / mag_down from
+		{
+			const Fvector& bc = K->LL_GetData(V.bone).bind_transform.c;
+			Msg("* [vr3mag] model %s magazine bone %s bind place (model space) %.4f %.4f %.4f", item->m_sect_name.c_str(), bone_name, bc.x, bc.y, bc.z);
+		}
 		// milestone 8c: the round bones (ours from the VR config, else the game's bullet_bones), only those under the magazine bone
 		V.rnd_n = 0;
 		V.rnd_engine = false;
@@ -7417,6 +7735,7 @@ void player_hud::vr_mag_draw(IDSGraphManager* DM)
 	hand_w.set(0.f, 0.f, 0.f);
 	float scale = 0.f;
 	item->m_item_transform.transform_tiny(gun_mag_w, V.cache_ok ? V.rest[V.bone].c : Fvector().set(0.f, 0.f, 0.f));
+	vr_loose_snap(item->m_sect_name.c_str()); // H3a: a magazine that has just left the hand takes its model state from the hand copy
 	vr_grip_info G;
 	if (S.active && S.hand_mag && V.cache_ok && g_vr_get_grip && g_vr_get_grip(&G) && G.gun.valid && G.off.valid)
 	{
@@ -7894,6 +8213,79 @@ bool player_hud::vr_off_hand_place(Fmatrix& xf, bool gun_hand)
 				K->LL_GetBoneInstance(b).mRenderTransform.set(Z);
 		}
 	}
+	// H3a (Amendment 44, item 9): the cue that a magazine is held: the off hand's fingers are drawn closed, for this frame.
+	// Each finger (a child chain of the hand bone, the thumb left alone) is bent at each of its joints about the axis
+	// across the palm (B's j), towards the side the fingers already lean to at rest. -vr_mag_cue_off: the open hand (witness).
+	// Log [vr27c]: the mean distance from the finger tips to the palm point, as drawn.
+	{
+		static const bool s_cue_off = !!strstr(Core.Params, "-vr_mag_cue_off");
+		const bool cue = !gun_hand && src_n > 0 && !s_cue_off && s_vr_rl.hand_mag;
+		const u16 nb = K->LL_BoneCount();
+		float tips = 0.f;
+		int nt = 0;
+		if (!gun_hand && src_n > 0)
+			for (u16 r = 0; r < nb; ++r)
+			{
+				if (K->LL_GetData(r).GetParentID() != bh || r == bthumb)
+					continue;
+				u16 chain[4];
+				int nc = 0;
+				for (u16 b = r; nc < 4;)
+				{
+					chain[nc++] = b;
+					const IBoneData& D = K->GetBoneData(b);
+					if (!D.GetNumChildren())
+						break;
+					b = D.GetChild(0).GetSelfID();
+				}
+				// joint places are the bones' own transforms (LL_GetTransform); what is drawn is mRenderTransform, so the turn
+				// is applied to mRenderTransform and the places are carried along in Acc
+				Fmatrix Acc;
+				Acc.identity();
+				if (cue && nc >= 2)
+				{
+					// the side the finger leans to at rest: the tip's offset from the root along the palm normal
+					Fvector lean;
+					lean.sub(K->LL_GetTransform(chain[nc - 1]).c, K->LL_GetTransform(chain[0]).c);
+					const float sgn = lean.dotproduct(B.i) < 0.f ? -1.f : 1.f;
+					Fmatrix R; // the turn about the axis across the palm (B's j) that takes the finger direction (k) towards sgn * i
+					float best = -2.f;
+					for (int tr = 0; tr < 2; ++tr)
+					{
+						Fmatrix Rt;
+						Rt.rotation(B.j, deg2rad(tr ? -50.f : 50.f));
+						Fvector k2;
+						Rt.transform_dir(k2, B.k);
+						const float c = k2.dotproduct(B.i) * sgn;
+						if (c > best)
+							best = c, R.set(Rt);
+					}
+					for (int j = 0; j < nc - 1; ++j)
+					{
+						Fvector pivot, pc2;
+						Acc.transform_tiny(pivot, K->LL_GetTransform(chain[j]).c);
+						R.transform_dir(pc2, pivot);
+						Fmatrix X, N;
+						X.set(R);
+						X.c.sub(pivot, pc2); // a turn about the pivot: X v = R (v - p) + p
+						for (int m = j; m < nc; ++m)
+						{
+							Fmatrix& M = K->LL_GetBoneInstance(chain[m]).mRenderTransform;
+							N.mul_43(X, M);
+							M.set(N);
+						}
+						N.mul_43(X, Acc);
+						Acc.set(N);
+					}
+				}
+				Fvector tip;
+				Acc.transform_tiny(tip, K->LL_GetTransform(chain[nc - 1]).c);
+				tips += tip.distance_to(B.c);
+				++nt;
+			}
+		if (log && !gun_hand)
+			Msg("* [vr27c] frame %u eye %d cue %d fingers %d tips %.4f", g_vr_track.frame, g_stereo_bench_eye, cue ? 1 : 0, nt, nt ? tips / float(nt) : -1.f);
+	}
 	if (log)
 	{
 		Fmatrix W;
@@ -7945,6 +8337,10 @@ void player_hud::render_hud(IDSGraphManager* DM)
 		vr_rd_draw_world(DM); // B3c: lone rounds lying in the world
 	if (g_vr_track.active && g_vr_track.head0_set)
 		vr_wrist_draw(DM); // GammaVR milestone 10c: the wrist status device
+	if (g_vr_track.active && g_vr_track.head0_set)
+		vr_vest_draw(DM); // GammaVR H3a: the floating vest and the visible grab places
+	if (g_vr_track.active && g_vr_track.head0_set)
+		vr_loose_draw(DM); // GammaVR H3a: the loose magazine
 	bool b_r0 = ((m_attached_items[0] && m_attached_items[0]->need_renderable()) || script_anim_part == 0 || script_anim_part == 2);
 	bool b_r1 = ((m_attached_items[1] && m_attached_items[1]->need_renderable()) || script_anim_part == 1 || script_anim_part == 2);
 
@@ -9496,6 +9892,77 @@ void vr_wrist_probe_render()
 	}
 }
 // player_hud::render_hud, every eye: the screen on the wrist
+// H3a (Amendment 44, item 5): the vest and the things at the grab places. Stand-in models from the game's own files (an
+// armour plate for the vest, a small kit case for each place): defaults for Caden's eyes. A model is placed by its box
+// centre. Axes: model x = right, model y = backward (the plate's thin side), model z = up.
+// Log [vr28], per eye pass in the log window: the body's draw calls and how many drew since the last line, vest drawn,
+// things drawn, and each thing's place (tracking space) with the frame age of the place it was drawn at.
+#define VR_VEST_VISUAL "dynamics\\equipments\\aa\\kevlar"
+#define VR_VEST_THING_VISUAL "dynamics\\weapons\\wpn_tac_kit_cases\\wpn_tac_kit_case_small"
+static const float VR_VEST_DOWN = 0.38f, VR_VEST_FWD = 0.08f; // the plate's centre below the head and ahead of the head's axis
+static void vr_vest_place(IRenderVisual* vis, const Fvector& at_track, const Fvector& hf, Fmatrix& out)
+{
+	Fmatrix T;
+	T.identity();
+	T.i.set(hf.z, 0.f, -hf.x);
+	T.j.set(-hf.x, 0.f, -hf.z);
+	T.k.set(0.f, 1.f, 0.f);
+	Fvector bc, off;
+	vis->getVisData().box.getcenter(bc);
+	T.transform_dir(off, bc);
+	T.c.sub(at_track, off);
+	out.mul_43(g_vr_track.track_to_world, T);
+}
+static void vr_vest_draw(IDSGraphManager* DM)
+{
+	vr_vest_state& V = s_vr_vest;
+	const bool on = !vr_body_old() && g_vr_vest != 0;
+	const u32 now = g_vr_track.frame + 1;
+	int things = 0;
+	bool vest = false;
+	if (on)
+	{
+		if (!V.tried)
+		{
+			V.tried = true;
+			V.vest = ::Render->model_Create(VR_VEST_VISUAL);
+			for (int i = 0; i < 4; ++i)
+				V.thing[i] = ::Render->model_Create(VR_VEST_THING_VISUAL);
+			Msg("* [vr28] vest model '%s' %s; place model '%s' %s", VR_VEST_VISUAL, V.vest ? "made" : "MISSING", VR_VEST_THING_VISUAL,
+				V.thing[0] ? "made" : "MISSING");
+		}
+		const bool head_ok = V.head_frame && now - V.head_frame <= 2;
+		if (V.vest && head_ok)
+		{
+			Fvector c;
+			c.set(V.head);
+			c.y -= VR_VEST_DOWN;
+			c.mad(V.hf, VR_VEST_FWD);
+			vr_vest_place(V.vest, c, V.hf, V.vest_xf);
+			DM->add_Dynamic(V.vest, &V.vest_xf);
+			vest = true;
+		}
+		for (int i = 0; i < 4; ++i)
+			if (V.thing[i] && head_ok && V.spot_frame[i] && now - V.spot_frame[i] <= 2)
+			{
+				vr_vest_place(V.thing[i], V.spot[i], V.hf, V.thing_xf[i]);
+				DM->add_Dynamic(V.thing[i], &V.thing_xf[i]);
+				++things;
+			}
+	}
+	if (vr_mag_log_window())
+	{
+		Msg("* [vr28] frame %u eye %d body_calls %u body_drawn %u vest %d things %d head %.4f %.4f %.4f hf %.4f %.4f pouch %.4f %.4f %.4f age %d hip %.4f %.4f %.4f age %d sho %.4f %.4f %.4f age %d pda %.4f %.4f %.4f age %d",
+			g_vr_track.frame, g_stereo_bench_eye, s_vr_body_calls, s_vr_body_drawn, vest ? 1 : 0, things, V.head.x, V.head.y, V.head.z, V.hf.x, V.hf.z,
+			V.spot[0].x, V.spot[0].y, V.spot[0].z, V.spot_frame[0] ? int(now - V.spot_frame[0]) : -1,
+			V.spot[1].x, V.spot[1].y, V.spot[1].z, V.spot_frame[1] ? int(now - V.spot_frame[1]) : -1,
+			V.spot[2].x, V.spot[2].y, V.spot[2].z, V.spot_frame[2] ? int(now - V.spot_frame[2]) : -1,
+			V.spot[3].x, V.spot[3].y, V.spot[3].z, V.spot_frame[3] ? int(now - V.spot_frame[3]) : -1);
+		s_vr_body_calls = 0;
+		s_vr_body_drawn = 0;
+	}
+}
+
 static void vr_wrist_draw(IDSGraphManager* DM)
 {
 	vr_wrist_state& W = s_vr_wrist;
@@ -9570,7 +10037,11 @@ static void vr_wrist_draw(IDSGraphManager* DM)
 	toeye.sub(Device.vCameraPosition, sc);
 	toeye.normalize_safe();
 	const float facing = rad2deg(acosf(_max(-1.f, _min(1.f, nrm.dotproduct(toeye)))));
-	const bool show = !W.glance || facing <= VR_WRIST_GLANCE_DEG;
+	// H3a (Amendment 44, item 3): with the hand-only drawing there is no forearm under the display; it is not drawn unless
+	// the setting vr_wrist is 1. With the forearm drawn (-vr_off_hand_old, or vr_off_hand 1) nothing changes.
+	static const bool s_arm_old = !!strstr(Core.Params, "-vr_off_hand_old");
+	const bool arm_shown = s_arm_old || g_vr_off_hand != 0 || g_vr_wrist != 0;
+	const bool show = arm_shown && (!W.glance || facing <= VR_WRIST_GLANCE_DEG);
 	if (show)
 	{
 		if (W.K)
