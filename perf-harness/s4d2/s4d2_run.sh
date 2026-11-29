@@ -25,6 +25,11 @@
 #                                           -det_r1, s4f_bw = the same + -det_ik_bitwise (comparison arm), s4f_off =
 #                                           s4f_on without -det_synth_k (every frame a tick, the stock path).
 #                                           Read by hand, once: nanfix_read.py. No probe reading is used or written.
+#   s4d2_run.sh r2      [--preflight-only]  2026-11-29, Rule One step 2 (PREREG-s4d2-r2.md): four boots of the
+#                                           DIAGNOSTIC exe EXE5 (EXE4 + the outputs witness R2e), all with
+#                                           -det_nan_wit -det_r1: s4r_off_a and s4r_off_b = no -det_synth_k (the
+#                                           stock path, twice: the control), s4r_on_a and s4r_on_b = the probe's
+#                                           lever (3 frames per tick), twice. Read by hand, once: r2_read.py.
 # "<mode> --preflight-only" runs every start check of that mode (box checks, pins, placeholders, folders, readings
 # chain) and exits 0 / 2 before any state folder, queue entry or claim.
 #
@@ -181,6 +186,8 @@ NANWIT="-det_nan_wit"         # nanwit mode: the witness switch, on both boots
 EXE4=SimTickNanWit2.exe       # nanfix mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit e61c504b9 = the fix and R1 witness 9ade54dfd + the NaN witness; CI run 46248063758)
 EXE4_SHA=cfa48efb7513fea11d52d3b1333e6b87f2d27028b9e35769f70c9f3b898b5525      # its sha256 (64 hex); checked in nanfix mode only
 R1WIT="-det_r1"               # nanfix mode: the Rule One witness switch, on all three boots
+EXE5=SimTickNanWit3.exe       # r2 mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit e3e0f103f = EXE4's code + the outputs witness R2e)
+EXE5_SHA=PIN_ME_EXE5          # its sha256 (64 hex); checked in r2 mode only
 IKBW="-det_ik_bitwise"        # nanfix mode: the bitwise-only comparison arm (s4f_bw)
 EXE1=SimTick18.exe            # build 1 exe in run/bin (s4d1's SimTick18.exe), 7b1232ffc or 6acb77044
 EXE1_SHA=40d2d37d810bdd9fdf0a19a094dea621a16a2f164fdb1e1b9d1b209d5a6b09d4           # its sha256
@@ -233,11 +240,11 @@ WATCH_CHK_S=30                   # one watch pass's checks: title 10 + Sober fla
 ENG_GONE_S=60                    # engines_gone: after box_wine_kill (-k 30 + -w 30) the engines of run/prefix must be gone
                                  # within the same 60 s det_run.sh's stop_wine allows (det_run.sh:156)
 
-usage() { echo "usage: $0 --preflight-only | probe|probe_b|series|nanwit|nanfix [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
+usage() { echo "usage: $0 --preflight-only | probe|probe_b|series|nanwit|nanfix|r2 [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
 MODE=${1:-}; FIXN=""; PRE=""
 case "$MODE" in
   --preflight-only) [ $# = 1 ] || usage ;;
-  probe|probe_b|series|nanwit|nanfix) PRE=${2:-}; [ $# -le 2 ] || usage ;;
+  probe|probe_b|series|nanwit|nanfix|r2) PRE=${2:-}; [ $# -le 2 ] || usage ;;
   probe_fix) FIXN=${2:-}; PRE=${3:-}; [ $# -ge 2 ] && [ $# -le 3 ] || usage
              case "$FIXN" in [1-9]) ;; *) usage ;; esac ;;
   *) usage ;;
@@ -318,6 +325,9 @@ fi
 if [ "$MODE" = nanfix ]; then
   case "$EXE4_SHA" in PIN_ME_*) refuse "EXE4_SHA is still the placeholder $EXE4_SHA" ;; esac
 fi
+if [ "$MODE" = r2 ]; then
+  case "$EXE5_SHA" in PIN_ME_*) refuse "EXE5_SHA is still the placeholder $EXE5_SHA" ;; esac
+fi
 if [ "$MODE" = series ]; then
   for v in NPC TIMEOUT SCORER_SHA SELFTEST_SHA; do
     case "${!v}" in REG_ME_*) refuse "$v is still the placeholder ${!v} (set at registration)" ;; esac
@@ -363,6 +373,7 @@ pins_all() {   # every pin, by name; 0 = all good
   pin "run/bin/$EXE2" "$EXE2_SHA" || f=1
   if [ "$MODE" = nanwit ]; then pin "run/bin/$EXE3" "$EXE3_SHA" || f=1; fi
   if [ "$MODE" = nanfix ]; then pin "run/bin/$EXE4" "$EXE4_SHA" || f=1; fi
+  if [ "$MODE" = r2 ]; then pin "run/bin/$EXE5" "$EXE5_SHA" || f=1; fi
   pin "$STIM" "$STIM_SHA" || f=1
   pin "$USERDET" "$USERDET_SHA" || f=1
   pin "$SAVE_P" "$SAVE_P_SHA" || f=1
@@ -407,6 +418,10 @@ plan() {   # prints the boot list of this mode, one "tag|exe|lever-or-empty" per
     nanfix)    echo "s4f_on|$EXE4|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT)"
                echo "s4f_bw|$EXE4|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $IKBW)"
                echo "s4f_off|$EXE4|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT | sed 's/^-det_synth_k 3 //')" ;;
+    r2)        echo "s4r_off_a|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT | sed 's/^-det_synth_k 3 //')"
+               echo "s4r_off_b|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT | sed 's/^-det_synth_k 3 //')"
+               echo "s4r_on_a|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT)"
+               echo "s4r_on_b|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT)" ;;
     series)
       echo "s4p_s1|$STOCK|"; echo "s4p_o1|$EXE2|"; echo "s4p_s2|$STOCK|"; echo "s4p_o2|$EXE2|"; echo "s4p_s3|$STOCK|"; echo "s4p_o3|$EXE2|"
       echo "s4p_off2a|$EXE2|$(lever 2 7 $NPC)"
@@ -477,6 +492,17 @@ case "$MODE" in
       || refuse "the s4f_bw lever is not the s4f_on lever plus $IKBW"
     [ "$(plan | sed -n 3p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT $R1WIT" ] \
       || refuse "the s4f_off lever is not the s4f_on lever without -det_synth_k 3" ;;
+  r2)
+    for t in $(plan | cut -d'|' -f1); do
+      for f in out/det_$t $LOGS/synth_$t.txt; do [ -e "$f" ] && refuse "$f exists"; done
+    done
+    [ "$(plan | wc -l)" = 4 ] || refuse "r2 does not plan four boots"
+    [ "$(plan | sed -n 1p | cut -d'|' -f3)" = "$(plan | sed -n 2p | cut -d'|' -f3)" ] || refuse "the two stock boots differ in switches"
+    [ "$(plan | sed -n 3p | cut -d'|' -f3)" = "$(plan | sed -n 4p | cut -d'|' -f3)" ] || refuse "the two lever boots differ in switches"
+    [ "-det_synth_k 3 $(plan | sed -n 1p | cut -d'|' -f3)" = "$(plan | sed -n 3p | cut -d'|' -f3)" ] \
+      || refuse "the lever boots are not the stock boots plus -det_synth_k 3"
+    [ "$(plan | sed -n 1p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT $R1WIT" ] \
+      || refuse "the stock boots do not carry the registered switches" ;;
   series)
     _last=$(chain | tail -1)
     if [ -z "$_last" ]; then refuse "missing file $RD0 (no probe reading, prereg 2.1)"; else
@@ -1030,6 +1056,7 @@ while IFS='|' read -r -u 3 tag exe lv; do
   done
 done 3< "$SD/plan.txt"
 sc=done; stop=""
+[ "$MODE" = r2 ] && { log "all boots of r2 done. Next (by hand, once): python3 -I $S4/r2_read.py root=out out=$S4/r2_reading.txt"; finish; }
 [ "$MODE" = nanfix ] && { log "all boots of nanfix done. Next (by hand, once): python3 -I $S4/nanfix_read.py root=out out=$S4/nanfix_reading.txt"; finish; }
 [ "$MODE" = nanwit ] && { log "all boots of nanwit done. Next (by hand, once): python3 -I $S4/nanwit_read.py root=out out=$S4/nanwit_reading.txt"; finish; }
 log "all boots of $MODE$FIXN done. Next (by hand, once): $([ "$MODE" = series ] && echo "python3 -I $S4/s4d2_score.py root=out out=$S4/s4d2_score_result.txt" || echo "python3 -I $S4/s4d2_score.py mode=probe root=out out=$RD_NEXT")"
