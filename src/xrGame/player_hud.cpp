@@ -1655,6 +1655,7 @@ static void vr_loose_hist(const Fvector& hand_world)
 	++s_vr_loose_hn;
 }
 void vr_loose_model_delete(); // below, with the drawing
+int vr_mag_drop_free(CGameObject* owner, xr_vector<CCartridge>& src, const Fvector& pos); // WeaponMagazined.cpp
 // the loose magazine's rounds become ammo boxes where it lies (through its gun if that is still the actor's; else the stock)
 void vr_loose_to_boxes(LPCSTR why)
 {
@@ -1667,8 +1668,11 @@ void vr_loose_to_boxes(LPCSTR why)
 	int dropped = 0;
 	if (G && n)
 		dropped = G->VrMagDrop(L.cart, L.pos);
-	Msg("%s [vr3loose] to ammo boxes (%s): %u rounds, %d put on the ground at %.4f %.4f %.4f%s", (G || !n) ? "*" : "!", why, n, dropped, L.pos.x, L.pos.y, L.pos.z,
-		(G || !n) ? "" : " NOT DONE: its gun is gone, the rounds are lost");
+	else if (n)
+		dropped = vr_mag_drop_free(g_actor ? smart_cast<CGameObject*>(g_actor) : nullptr, L.cart, L.pos); // its gun is gone: through the actor
+	const bool all = dropped == int(n) || G;
+	Msg("%s [vr3loose] to ammo boxes (%s): %u rounds, %d put on the ground at %.4f %.4f %.4f%s", all ? "*" : "!", why, n, dropped, L.pos.x, L.pos.y, L.pos.z,
+		all ? "" : " NOT ALL: no world or no actor to put them in, the rest are lost");
 	L.cart.clear();
 	L.on = false;
 	vr_loose_model_delete();
@@ -3643,7 +3647,7 @@ bool vr_walk_get(Fvector& dir, float& k)
 static bool vr_walk_head()
 {
 	// H3a (Caden, 2026-11-29): the head is the default. -vr_walk_hand (old sets) or the setting vr_walk_dir hand give the
-	// off controller's heading; -vr_walk_head forces the head whatever the setting says.
+	// controller's heading as before; -vr_walk_head forces the head whatever the setting says.
 	static const bool s_head = !!strstr(Core.Params, "-vr_walk_head"), s_hand = !!strstr(Core.Params, "-vr_walk_hand");
 	return s_head || (!s_hand && g_vr_walk_dir == 0);
 }
@@ -8339,8 +8343,6 @@ void player_hud::render_hud(IDSGraphManager* DM)
 		vr_wrist_draw(DM); // GammaVR milestone 10c: the wrist status device
 	if (g_vr_track.active && g_vr_track.head0_set)
 		vr_vest_draw(DM); // GammaVR H3a: the floating vest and the visible grab places
-	if (g_vr_track.active && g_vr_track.head0_set)
-		vr_loose_draw(DM); // GammaVR H3a: the loose magazine
 	bool b_r0 = ((m_attached_items[0] && m_attached_items[0]->need_renderable()) || script_anim_part == 0 || script_anim_part == 2);
 	bool b_r1 = ((m_attached_items[1] && m_attached_items[1]->need_renderable()) || script_anim_part == 1 || script_anim_part == 2);
 
@@ -8412,6 +8414,8 @@ void player_hud::render_hud(IDSGraphManager* DM)
 
 	if (g_vr_track.active && g_vr_track.head0_set)
 		vr_mag_draw(DM); // GammaVR milestone 8b: the gun's magazine hidden while out, the magazine in the off hand
+	if (g_vr_track.active && g_vr_track.head0_set)
+		vr_loose_draw(DM); // GammaVR H3a: the loose magazine (after vr_mag_draw, which makes its model on the release frame)
 
 	if (script_anim_item_model)
 	{

@@ -238,6 +238,7 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 void CALifeStorageManager::save(NET_Packet& net_packet)
 {
 	PROF_EVENT();
+	vr_loose_to_boxes("a save"); // GammaVR H3a: before the objects are prepared for the save
 	prepare_objects_for_save();
 
 	shared_str game_name;

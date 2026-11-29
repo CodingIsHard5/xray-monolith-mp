@@ -585,6 +585,34 @@ bool CWeaponMagazined::VrMagToInventory(xr_vector<CCartridge>& src, u32 parent_i
 	return true;
 }
 
+// H3a: rounds become ammo boxes at pos with no gun to go through (a loose magazine whose gun is gone). Returns how many
+// rounds were put down; nothing goes to the stock.
+int vr_mag_drop_free(CGameObject* owner, xr_vector<CCartridge>& src, const Fvector& pos)
+{
+	if (!ai().get_alife() || !owner)
+		return 0;
+	xr_vector<std::pair<shared_str, u32>> n;
+	vr_mag_count(src, n);
+	int dropped = 0;
+	for (auto& e : n)
+	{
+		const u32 box = (u32)_max(1, pSettings->r_s32(e.first.c_str(), "box_size"));
+		while (e.second)
+		{
+			const u32 k = e.second > box ? box : e.second;
+			CSE_Abstract* item = const_cast<CALifeSimulator*>(ai().get_alife())->spawn_item(e.first.c_str(), pos, owner->ai_location().level_vertex_id(),
+				owner->ai_location().game_vertex_id(), ALife::_OBJECT_ID(-1));
+			CSE_ALifeItemAmmo* ammo = item ? smart_cast<CSE_ALifeItemAmmo*>(item) : nullptr;
+			if (!ammo)
+				return dropped;
+			ammo->a_elapsed = (u16)k;
+			dropped += int(k);
+			e.second -= k;
+		}
+	}
+	return dropped;
+}
+
 int CWeaponMagazined::VrMagDrop(xr_vector<CCartridge>& src, const Fvector& pos)
 {
 	CGameObject* owner = smart_cast<CGameObject*>(H_Parent());
