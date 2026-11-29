@@ -1011,9 +1011,78 @@ void CLevel::SkipMusicTrack()
 
 BOOL mt_ph_commander = FALSE;
 BOOL mt_TaskManager = FALSE;
+// ---- Standing Rule One witness "R1" (TEST ONLY: -det_mode -det_r1; Overseer ruling 2026-11-29) ----
+// Once per simulation update, at its start (CLevel::OnFrame runs inside every tick and on no render-only frame): one
+// log line with checksums over every living entity's bones, the item in its hands and its leg-IK body shift, as the
+// simulation is about to see them. A run with render-only frames (-det_synth_k 2..) and a run without must print the
+// same lines, key by key (the key is the simulated time in ms). Reads only; nothing is calculated or written.
+//   R1 t <dwTimeGlobal> n <entities> nan <entities whose root bone has NaN/inf> hb <bones> hw <held items> hs <IK shifts>
+#include "../Include/xrRender/Kinematics.h"
+#include "entity_alive.h"
+#include "InventoryOwner.h"
+#include "Inventory.h"
+#include "PhysicsShellHolder.h"
+#include "IKLimbsController.h"
+static void sim_r1_witness()
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		on = (strstr(Core.Params, "-det_mode") && strstr(Core.Params, "-det_r1")) ? 1 : 0;
+		if (on)
+			Msg("R1 on");
+	}
+	if (!on || !g_pGameLevel)
+		return;
+	u64 hb = 0, hw = 0, hs = 0;
+	u32 n = 0, nan = 0;
+	const u32 cnt = Level().Objects.o_count();
+	for (u32 i = 0; i < cnt; ++i)
+	{
+		CObject* O = Level().Objects.o_get_by_iterator(i);
+		CGameObject* G = O ? smart_cast<CGameObject*>(O) : nullptr;
+		CEntityAlive* E = G ? G->cast_entity_alive() : nullptr;
+		if (!E || !E->g_Alive() || E->getDestroy() || !E->Visual())
+			continue;
+		IKinematics* K = E->Visual()->dcast_PKinematics();
+		if (!K)
+			continue;
+		const u32 id = E->ID();
+		++n;
+		{
+			xrCriticalSectionGuard guard(&K->UCalc_Mutex);
+			const u16 nb = K->LL_BoneCount();
+			u64 h = sim_4d_hash(sim_4d_hash_seed, &id, sizeof(id));
+			for (u16 b = 0; b < nb; ++b)
+				h = sim_4d_hash(h, &K->LL_GetBoneInstance(b).mTransform, sizeof(Fmatrix));
+			hb += h; // a sum: the order of the object list does not matter
+			if (nb)
+			{
+				const u32* c = reinterpret_cast<const u32*>(&K->LL_GetBoneInstance(K->LL_GetBoneRoot()).mTransform.c);
+				if ((c[0] & 0x7F800000u) == 0x7F800000u || (c[1] & 0x7F800000u) == 0x7F800000u || (c[2] & 0x7F800000u) == 0x7F800000u)
+					++nan;
+			}
+		}
+		if (CInventoryOwner* IO = G->cast_inventory_owner())
+			if (PIItem it = IO->inventory().ActiveItem())
+			{
+				const u32 iid = it->object().ID();
+				hw += sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &iid, sizeof(iid)), &it->object().XFORM(), sizeof(Fmatrix));
+			}
+		if (CIKLimbsController* ik = E->character_ik_controller())
+		{
+			const float sh = ik->Shift();
+			hs += sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &id, sizeof(id)), &sh, sizeof(sh));
+		}
+	}
+	Msg("R1 t %u n %u nan %u hb %016llx hw %016llx hs %016llx", Device.dwTimeGlobal, n, nan, (unsigned long long)hb,
+		(unsigned long long)hw, (unsigned long long)hs);
+}
+
 void CLevel::OnFrame()
 {
 	PROF_EVENT("CLevel::OnFrame()");
+	sim_r1_witness(); // TEST ONLY (-det_mode -det_r1): one test of a static int otherwise
 
     // demonized: update wallmarks before rendering
     ::Render->update_Wallmarks();
