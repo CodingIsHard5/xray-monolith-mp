@@ -48,6 +48,7 @@ protected:
 
 	GameDescriptionData m_game_description;
 	CTimer* device_timer;
+	const u32* det_clock = nullptr;
 protected:
 	IDirectPlay8Client* NET;
 	IDirectPlay8Address* net_Address_device;
@@ -129,8 +130,12 @@ public:
 	bool GetServerAddress(ip_address& pAddress, DWORD* pPort);
 
 	// time management
-	IC u32 timeServer() { return TimeGlobal(device_timer) + net_TimeDelta + net_TimeDelta_User; }
-	IC u32 timeServer_Async() { return TimerAsync(device_timer) + net_TimeDelta + net_TimeDelta_User; }
+	// det clock pin (test only, baseline round 2, perf-harness/s4d2/PREREG-s4d2-base2.md): when the level hands in a
+	// stepped clock (only with -det_mode and not -det_nopin_clock), server time is that clock, with no real timer and
+	// no ping offset. Without it: the stock expressions, unchanged.
+	IC void det_clock_set(const u32* c) { det_clock = c; }
+	IC u32 timeServer() { return det_clock ? *det_clock : TimeGlobal(device_timer) + net_TimeDelta + net_TimeDelta_User; }
+	IC u32 timeServer_Async() { return det_clock ? *det_clock : TimerAsync(device_timer) + net_TimeDelta + net_TimeDelta_User; }
 	IC u32 timeServer_Delta() { return net_TimeDelta; }
 	IC void timeServer_UserDelta(s32 d) { net_TimeDelta_User = d; }
 	IC void timeServer_Correct(u32 sv_time, u32 cl_time);

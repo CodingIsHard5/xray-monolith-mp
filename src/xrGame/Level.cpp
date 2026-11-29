@@ -239,6 +239,11 @@ CLevel::CLevel() :
 #endif
 {
     PROF_EVENT("CLevel::CLevel");
+    // det clock pin (test only; perf-harness/s4d2/PREREG-s4d2-base2.md): in det runs Level().timeServer() is the
+    // stepped game clock, so monster rotation interpolation and game time no longer read a real timer.
+    // Never without -det_mode. Opt-out for the must-differ arm: -det_nopin_clock.
+    if (xr_det_mode() && !strstr(Core.Params, "-det_nopin_clock"))
+        det_clock_set(&Device.dwTimeGlobal);
     g_bDebugEvents = Core.ParamsData.test(ECoreParams::debug_ge);
     game_events = xr_new<NET_Queue_Event>();
 
