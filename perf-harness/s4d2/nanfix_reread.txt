@@ -1,0 +1,23 @@
+NANFIX READING
+s4f_on: updates 5447 entity-updates 245070 placements>=318976 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4f_on: ik run_tick 34481 restore 14179 offset 4070 skip_nosave 42 skip_diff 0 skel_offset 1 max_offset 4070
+s4f_bw: updates 5435 entity-updates 244530 placements>=318464 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4f_bw: ik run_tick 34418 restore 16023 offset 0 skip_nosave 49 skip_diff 2176 skel_offset 0 max_offset 0
+s4f_off: updates 5441 entity-updates 244800 placements>=147456 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4f_off: ik run_tick 0 restore 0 offset 0 skip_nosave 0 skip_diff 0 skel_offset 0 max_offset 0
+FALLBACK s4f_on: 42 of 18291 render-only IK calls skipped = 0.2296 % (bound 0.5 %); offset share 22.2514 %
+COMPARISON s4f_bw (bitwise only): 2225 of 18248 render-only IK calls skipped = 12.1931 %
+R1 s4f_on vs s4f_off: common range to t 179586, 6 update(s) after it not compared
+R1 s4f_on vs s4f_off: entity-updates 244800 same 46356 EDGE 820 AFTER 6176 OUT 191448; EDGE 0.3350 % (bound 2.0 %), AFTER 2.5229 % (bound 1.0 %); entities with EDGE 3, with OUT 40; differing parts hb 165552 hw 135663 hs 35632
+R1 s4f_on vs s4f_off AFTER entity 19175: 4615 updates, time to converge open
+R1 s4f_on vs s4f_off AFTER entity 28170: 200 updates, time to converge 0 ms
+R1 s4f_on vs s4f_off AFTER entity 28175: 1361 updates, time to converge open
+R1 s4f_on vs s4f_off FIRST OUT: t 231 id 20535 ik 0/0 parts hw
+R1 s4f_bw vs s4f_off (reported): common range to t 179388, 6 update(s) after it not compared
+R1 s4f_bw vs s4f_off (reported): entity-updates 244530 same 46121 EDGE 771 AFTER 6228 OUT 191410; EDGE 0.3153 % (bound 2.0 %), AFTER 2.5469 % (bound 1.0 %); entities with EDGE 4, with OUT 40; differing parts hb 161424 hw 137276 hs 30487
+R1 s4f_bw vs s4f_off (reported) AFTER entity 19175: 4553 updates, time to converge open
+R1 s4f_bw vs s4f_off (reported) AFTER entity 19491: 60 updates, time to converge 0 ms
+R1 s4f_bw vs s4f_off (reported) AFTER entity 28170: 200 updates, time to converge 0 ms
+R1 s4f_bw vs s4f_off (reported) AFTER entity 28175: 1415 updates, time to converge open
+R1 s4f_bw vs s4f_off (reported) FIRST OUT: t 198 id 21184 ik 0/0 parts hw
+VERDICT: FAIL R1OUT R1AFTER
