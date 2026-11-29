@@ -1,0 +1,6 @@
+NANWIT READING
+s4n_on: lever [k 3 wallclock 0 tw 1 break 0 mask 23] placements>=314880 bad_tick>=7787 bad_notick>=12949 dt0_placements>=170570 ik_dt0>=19634 events_printed=89
+s4n_on FIRST: event 1 frame 4221 notick 1 tick 1378 dt 0 npc sim_default_duty_428175 weapon wpn_saiga12s_m128177 bad_input hand_R+hand_L
+s4n_on FIRST bones: 47 of 47 bad, first bad bone 0 (root_stalker), root 0
+s4n_off: lever [k 0 wallclock 0 tw 1 break 0 mask 23] placements>=147456 bad_tick>=0 bad_notick>=0 dt0_placements>=0 ik_dt0>=0 events_printed=0
+VERDICT: TICK_ONLY
