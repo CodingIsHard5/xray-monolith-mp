@@ -7893,7 +7893,7 @@ void player_hud::render_hud(IDSGraphManager* DM)
 	// controller's place, turned as the hand points (the aim pose) plus the vr_off_hand_rot setting. vr_off_hand 0 = the
 	// hand alone (the arm's upper bones hidden), 1 = hand and forearm. Two-handed grab, an item in hand 1, or
 	// -vr_off_hand_old (witness): on the gun as before.
-	const Fmatrix* off_xf = &m_transform_2;
+	Fmatrix* off_xf = &m_transform_2;
 	if (g_vr_track.active && g_vr_track.head0_set)
 	{
 		static Fmatrix s_xf;
