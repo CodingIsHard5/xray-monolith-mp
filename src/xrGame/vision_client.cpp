@@ -66,6 +66,15 @@ void vision_client::eye_pp_s2()
 	m_time_stamp = dwTime;
 	static DWORD this_thread_id = 0;
 	this_thread_id = GetCurrentThreadId();
+	// det serial pin (test only; perf-harness/s4d2/PREREG-s4d2-base3.md): in det runs the vision rays run here, on the
+	// calling thread, in launch order, like the other per-frame worker tasks (device.cpp DET_SERIAL). Stock: a worker
+	// task, so the result can land before or after this and other NPCs' updates. Opt-out: -det_nopin_vis.
+	if (xr_det_mode() && !strstr(Core.Params, "-det_nopin_vis"))
+	{
+		feel_vision_update(m_position, float(dwDT) / 1000.f, visual().transparency_threshold());
+		Device.Statistic->AI_Vis_RayTests.End();
+		return;
+	}
 	Device.secondary_tasks.run([=]()
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
