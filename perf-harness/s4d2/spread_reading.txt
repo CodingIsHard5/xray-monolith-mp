@@ -1,0 +1,64 @@
+STOCK SPREAD READING (9 boots, 36 pairs; a measurement, no repeat verdict)
+s4b3_a: updates 5442 entity-updates 244845 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_b: updates 5444 entity-updates 244935 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_c: updates 5445 entity-updates 244980 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_d: updates 5438 entity-updates 244665 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_e: updates 5434 entity-updates 244485 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_f: updates 5444 entity-updates 244935 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_g: updates 5439 entity-updates 244710 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_h: updates 5449 entity-updates 245160 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_i: updates 5432 entity-updates 244395 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+PAIR s4b3_a vs s4b3_b: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 64808 of 244845 (26.4690 %); to t 179619
+PAIR s4b3_a vs s4b3_c: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 62325 of 244845 (25.4549 %); to t 179619
+PAIR s4b3_a vs s4b3_d: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 60108 of 244665 (24.5675 %); to t 179487
+PAIR s4b3_a vs s4b3_e: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 62096 of 244485 (25.3987 %); to t 179355
+PAIR s4b3_a vs s4b3_f: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 59848 of 244845 (24.4432 %); to t 179619
+PAIR s4b3_a vs s4b3_g: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 63455 of 244710 (25.9307 %); to t 179520
+PAIR s4b3_a vs s4b3_h: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 63452 of 244845 (25.9152 %); to t 179619
+PAIR s4b3_a vs s4b3_i: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 60629 of 244395 (24.8078 %); to t 179289
+PAIR s4b3_b vs s4b3_c: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 61666 of 244935 (25.1765 %); to t 179685
+PAIR s4b3_b vs s4b3_d: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 64230 of 244665 (26.2522 %); to t 179487
+PAIR s4b3_b vs s4b3_e: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 60648 of 244485 (24.8064 %); to t 179355
+PAIR s4b3_b vs s4b3_f: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 60731 of 244935 (24.7947 %); to t 179685
+PAIR s4b3_b vs s4b3_g: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 55171 of 244710 (22.5455 %); to t 179520
+PAIR s4b3_b vs s4b3_h: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 64528 of 244935 (26.3449 %); to t 179685
+PAIR s4b3_b vs s4b3_i: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 60818 of 244395 (24.8851 %); to t 179289
+PAIR s4b3_c vs s4b3_d: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 59647 of 244665 (24.3790 %); to t 179487
+PAIR s4b3_c vs s4b3_e: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 60612 of 244485 (24.7917 %); to t 179355
+PAIR s4b3_c vs s4b3_f: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 59653 of 244935 (24.3546 %); to t 179685
+PAIR s4b3_c vs s4b3_g: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 62117 of 244710 (25.3839 %); to t 179520
+PAIR s4b3_c vs s4b3_h: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 63125 of 244980 (25.7674 %); to t 179718
+PAIR s4b3_c vs s4b3_i: first output difference t 3333 id 19320 fields hx+px+py+pz; outputs differ 63220 of 244395 (25.8680 %); to t 179289
+PAIR s4b3_d vs s4b3_e: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 60279 of 244485 (24.6555 %); to t 179355
+PAIR s4b3_d vs s4b3_f: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 58081 of 244665 (23.7390 %); to t 179487
+PAIR s4b3_d vs s4b3_g: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 60551 of 244665 (24.7485 %); to t 179487
+PAIR s4b3_d vs s4b3_h: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 64691 of 244665 (26.4406 %); to t 179487
+PAIR s4b3_d vs s4b3_i: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 60414 of 244395 (24.7198 %); to t 179289
+PAIR s4b3_e vs s4b3_f: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 62522 of 244485 (25.5729 %); to t 179355
+PAIR s4b3_e vs s4b3_g: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 59752 of 244485 (24.4399 %); to t 179355
+PAIR s4b3_e vs s4b3_h: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 60529 of 244485 (24.7578 %); to t 179355
+PAIR s4b3_e vs s4b3_i: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 59840 of 244395 (24.4850 %); to t 179289
+PAIR s4b3_f vs s4b3_g: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 60256 of 244710 (24.6234 %); to t 179520
+PAIR s4b3_f vs s4b3_h: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 62142 of 244935 (25.3708 %); to t 179685
+PAIR s4b3_f vs s4b3_i: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 61096 of 244395 (24.9989 %); to t 179289
+PAIR s4b3_g vs s4b3_h: first output difference t 3168 id 28004 fields hx+px+py+pz; outputs differ 61947 of 244710 (25.3145 %); to t 179520
+PAIR s4b3_g vs s4b3_i: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 61452 of 244395 (25.1445 %); to t 179289
+PAIR s4b3_h vs s4b3_i: first output difference t 2904 id 19188 fields hx+px+py+pz; outputs differ 60488 of 244395 (24.7501 %); to t 179289
+DISTRIBUTION of first-output-difference times over 36 parting pairs (ms): min 2904, q1 2904, median 2904, q3 3168, max 3333
+PAIRS: 36 in all; never parting 0; KEYS 0; parting under 5000 ms: 36; under 15000 ms: 36
+SHARE of entity-updates with different outputs per pair: min 22.5455 %, median 24.8465 %, max 26.4690 %
+BOOT s4b3_a: earliest parting t 2904 (from s4b3_b s4b3_e s4b3_g s4b3_h); equal to the end with 0 boot(s)
+BOOT s4b3_b: earliest parting t 2904 (from s4b3_a s4b3_c s4b3_d s4b3_f s4b3_i); equal to the end with 0 boot(s)
+BOOT s4b3_c: earliest parting t 2904 (from s4b3_b s4b3_e s4b3_g s4b3_h); equal to the end with 0 boot(s)
+BOOT s4b3_d: earliest parting t 2904 (from s4b3_b s4b3_e s4b3_g s4b3_h); equal to the end with 0 boot(s)
+BOOT s4b3_e: earliest parting t 2904 (from s4b3_a s4b3_c s4b3_d s4b3_f s4b3_i); equal to the end with 0 boot(s)
+BOOT s4b3_f: earliest parting t 2904 (from s4b3_b s4b3_e s4b3_g s4b3_h); equal to the end with 0 boot(s)
+BOOT s4b3_g: earliest parting t 2904 (from s4b3_a s4b3_c s4b3_d s4b3_f s4b3_i); equal to the end with 0 boot(s)
+BOOT s4b3_h: earliest parting t 2904 (from s4b3_a s4b3_c s4b3_d s4b3_f s4b3_i); equal to the end with 0 boot(s)
+BOOT s4b3_i: earliest parting t 2904 (from s4b3_b s4b3_e s4b3_g s4b3_h); equal to the end with 0 boot(s)
+GROUPS equal up to 5000 ms: a | b | c | d | e | f | g | h | i
+GROUPS equal up to 15000 ms: a | b | c | d | e | f | g | h | i
+GROUPS equal up to 30000 ms: a | b | c | d | e | f | g | h | i
+GROUPS equal up to 60000 ms: a | b | c | d | e | f | g | h | i
+W = floor(0.8 x 2904) = 2323 ms
+DECISION: ROUTE W TOO THIN (W 2323 ms is below 5000 ms): skip Route W, go to Route T on these pairs
