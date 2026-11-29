@@ -14,6 +14,11 @@
 # The pre-port driver (sha256 fd07a9c4..., read with `git show 5629ef4c:...`, read-only) is the noflag reference.
 # Fixture-only inputs: S4D2_HOLD_POLL_S / S4D2_RECLAIM_POLL_S / S4D2_HOLD_UNTIL_HHMM (honoured by the driver only in a
 # tree holding the marker file and not at the account's own project root). Every case has its own folder.
+# Cleanup (CodeRabbit 2026-11-28): every process a case started (the driver, its descendants as listed from
+# /proc/<pid>/task/*/children with their start times, a stub engine) is ended by that pid and start time after the
+# case, never by a name pattern; one still alive after that fails the case (fixture_leftover). Every case that does not
+# test the 21:00 cap gets S4D2_HOLD_UNTIL_HHMM = the minute two minutes before its start (HOLD_UNTIL ~24 h away), so a
+# run near 21:00 cannot stop it early. The flag's removal time is the rename's own ctime (no fixture delay after it).
 # Ends with "S4D2 HOLD SELFTEST: PASS (n/n)" exit 0, else FAIL exit 1 (also on a crash or a setup error).
 # Usage: nice -n 19 bash s4d2_hold_selftest.sh ['<glob> <glob> ...']   (no argument = every case; globs = a debug subset)
 set -u
@@ -26,23 +31,30 @@ ORIGCOMMIT=5629ef4cbb8ff5731a5457b2bbf85c10877d858d; ORIGSHA=fd07a9c4a6cb3eeab34
 FXDISP=14141   # the fixture copies boot on :14141, never :141 (a real series may hold :141) and never :0
 REALHOME=$(getent passwd "$(id -u)" | cut -d: -f6); REALROOT=$REALHOME/Projects/StalkerGameEngine
 RUN=$HERE/selftest-runs/hold-$(date +%Y%m%d-%H%M%S)-$$
-NPASS=0; NALL=0; DONE=0; DPID=""; FAILWHY=""; RESULTS=""
+NPASS=0; NALL=0; DONE=0; DPID=""; FAILWHY=""; RESULTS=""; DESC=""; FXPIDS=""; LEFT=""; FXDL=1
 on_exit() {
-  [ -n "$DPID" ] && kill -KILL "$DPID" 2>/dev/null
+  [ -n "$DPID" ] && { DESC="$DESC"$'\n'"$(desc_of "$DPID")"; kill -KILL "$DPID" 2>/dev/null; }
+  kill_list "$DESC"$'\n'"$FXPIDS"
   [ "$DONE" = 1 ] && return
   echo "S4D2 HOLD SELFTEST: FAIL (crashed or aborted; $NPASS/$NALL passed before that)"; exit 1; }
 trap on_exit EXIT
 die() { echo "SETUP ERROR: $*"; exit 1; }   # -> on_exit: FAIL, exit 1
 case "$RUN" in "$REALROOT"/out|"$REALROOT"/out/*|"$REALROOT"/run|"$REALROOT"/run/*) die "run folder $RUN is inside the real out/ or run/" ;; esac
 mkdir -p "$RUN" || die "cannot create $RUN"
-ORIGSRC=$RUN/s4d2_run.pre-hold.sh   # the driver before the hold port: read from git (read-only), checked by sha256
-git -C "$HERE" show "$ORIGCOMMIT:./s4d2_run.sh" > "$ORIGSRC" 2>/dev/null || die "cannot read the pre-hold driver from git $ORIGCOMMIT"
-[ "$(sha256sum < "$ORIGSRC" | cut -d' ' -f1)" = "$ORIGSHA" ] || die "the pre-hold driver from git is not $ORIGSHA"
-for f in "$HOLDSRC" "$ORIGSRC" "$LIB"; do [ -f "$f" ] || die "missing $f"; done
+ORIGSRC=$RUN/s4d2_run.pre-hold.sh   # the driver before the hold port: read from git (read-only) by the noflag case only
+load_orig() {   # 0 = ORIGSRC is the pre-hold driver, exactly ORIGSHA (a full run without it fails that case, so the suite)
+  [ -f "$ORIGSRC" ] || git -C "$HERE" show "$ORIGCOMMIT:./s4d2_run.sh" > "$ORIGSRC" 2>/dev/null || { fail "orig_unavailable: cannot read the pre-hold driver from git $ORIGCOMMIT"; return 1; }
+  [ "$(sha256sum < "$ORIGSRC" | cut -d' ' -f1)" = "$ORIGSHA" ] || { fail "orig_unavailable: the pre-hold driver from git is not $ORIGSHA"; return 1; }
+  echo "   s4d2_run.sh (pre-hold, git) $(sha256sum < "$ORIGSRC" | cut -c1-16)"; }
+for f in "$HOLDSRC" "$LIB"; do [ -f "$f" ] || die "missing $f"; done
 bash -n "$HOLDSRC" || die "bash -n $HOLDSRC"
 echo "run folder: $RUN"
-echo "s4d2_run.sh (pre-hold, git) $(sha256sum < "$ORIGSRC" | cut -c1-16)"
 echo "s4d2_run.sh                 $(sha256sum < "$HOLDSRC" | cut -c1-16)"
+# processes: "<pid> <start time>" lines; a pid is signalled only while its start time is still the recorded one
+st_of() { local s; s=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; s=${s##*) }; set -- $s; [ "$1" != Z ] && echo "${20}"; }
+desc_of() { local c; for c in $(cat /proc/"$1"/task/*/children 2>/dev/null); do echo "$c $(st_of "$c")"; desc_of "$c"; done; }
+kill_list() { local p st; while read -r p st; do [ -n "$p" ] && [ -n "$st" ] && [ "$(st_of "$p")" = "$st" ] && kill -KILL "$p" 2>/dev/null; done <<< "$1"; return 0; }
+left_of() { local p st; while read -r p st; do [ -n "$p" ] && [ -n "$st" ] && [ "$(st_of "$p")" = "$st" ] && echo -n "$p "; done <<< "$1"; return 0; }
 
 # ---------------------------------------------------------------- fixture tree ----
 # make_tree <case dir> <probe|series> <driver source> <driver name in the tree>; sets H P S4 ST DRV CD
@@ -114,7 +126,11 @@ case "\${1:-}" in
          [ -s "\$QD/QUIET-REQUIRED" ] && echo "\$(date +%s.%N) claim while a claim is live" >> "\$CD/anomaly.log"
          k=\$(( \$(cat "\$CD/claim_n" 2>/dev/null || echo 0) + 1 )); echo \$k > "\$CD/claim_n"
          echo "\$(date '+%F %T') \$2 \$3 \$4" > "\$QD/QUIET-REQUIRED"; echo "fx-\$k" > "\$CD/claim_live_id"; qdrop "\$2"
-         echo "\$(date +%s.%N) CLAIM fx-\$k" >> "\$CD/claims.log"; echo "claimed: fixture"; echo "claim-id: fx-\$k"
+         echo "\$(date +%s.%N) CLAIM fx-\$k" >> "\$CD/claims.log"; echo "claimed: fixture"
+         if [ -e "\$CD/claim_no_id" ]; then mv "\$CD/claim_no_id" "\$CD/claim_no_id.used"; else echo "claim-id: fx-\$k"; fi
+         [ -e "\$CD/claim_foreign" ] && { mv "\$CD/claim_foreign" "\$CD/claim_foreign.used"; echo "\$(date '+%F %T') engineperf 60 another engineperf job (fixture)" > "\$QD/QUIET-REQUIRED-2"; }
+         [ -s "\$CD/claim_slow" ] && { u=\$(cat "\$CD/claim_slow"); mv "\$CD/claim_slow" "\$CD/claim_slow.used"; echo "\$(date +%s.%N) slow claim fx-\$k until \$u" >> "\$CD/tool_flags.log"
+           while [ "\$(/usr/bin/date +%s)" -lt "\$u" ]; do sleep 0.2; done; echo "\$(date +%s.%N) slow claim fx-\$k returns" >> "\$CD/tool_flags.log"; }
          [ -e "\$CD/flag_on_claim" ] && { mv "\$CD/flag_on_claim" "\$CD/flag_on_claim.used"; echo "set during the re-claim by the tool" > '$ST/HOLD'; echo "\$(date +%s.%N) flag_set claim fx-\$k" >> "\$CD/tool_flags.log"; }
          [ -e "\$CD/claim_hang" ] && { mv "\$CD/claim_hang" "\$CD/claim_hang.used"; echo "\$(date +%s.%N) hang claim fx-\$k" >> "\$CD/tool_flags.log"; exec sleep 300; } ;;
   renew) [ -s "\$QD/QUIET-REQUIRED" ] || { echo "no claim to renew" >&2; exit 2; }
@@ -129,14 +145,20 @@ case "\${1:-}" in
            : > "\$QD/QUIET-REQUIRED"; echo "\$(date +%s.%N) RELEASE \$id" >> "\$CD/releases.log"; echo "released"
          else echo "\$(date +%s.%N) RELEASE-NOOP \$id" >> "\$CD/releases.log"; echo "nothing to release" >&2; fi ;;
   want) echo "\$2 \$(date +%s)" >> "\$QQ" ;;
-  withdraw) qdrop "\$2" ;;
+  withdraw) [ -e "\$CD/withdraw_hang" ] && { mv "\$CD/withdraw_hang" "\$CD/withdraw_hang.used"; echo "\$(date +%s.%N) hang withdraw" >> "\$CD/tool_flags.log"; exec sleep 300; }
+         if [ -e "\$CD/withdraw_hang_replace" ]; then mv "\$CD/withdraw_hang_replace" "\$CD/withdraw_hang_replace.used"   # our entry gone, another job's want in its place
+           qdrop "\$2"; echo "\$2 1000000000 " >> "\$QQ"; echo "\$(date +%s.%N) hang withdraw (entry replaced)" >> "\$CD/tool_flags.log"; exec sleep 300; fi
+         qdrop "\$2" ;;
   *) exit 2 ;;
 esac
 exit 0
 EOF
   printf '#!/bin/bash\n{ echo "$(date +%%s.%%N) notify $*"; cat; } >> %q/notify.log\nexit 0\n' "$CD" > "$H/.claude/overseer/tools/notify-overseer.sh"
   printf '#!/bin/bash\n[ -e %q/title_on ] && { date +%%s >> %q/title_yes.log; exit 0; }\nexit 1\n' "$CD" "$CD" > "$H/.claude/overseer/tools/protected-title-check.sh"
-  printf '#!/bin/bash\necho "$(date +%%s.%%N) pgrep $*" >> %q/pgrep.log\nexit 1\n' "$CD" > "$H/bin/pgrep"
+  # pgrep: no process, except a stub engine of another job (its pid in fake_engine_pid) for the run tree's engine scan
+  # (flag_on_pgrep_f: the flag is set from inside the next engine scan, i.e. during box_preflight_all; one-shot)
+  printf '#!/bin/bash\necho "$(date +%%s.%%N) pgrep $*" >> %q/pgrep.log\nif [ "$1" = -f ] && [ -e %q/flag_on_pgrep_f ]; then mv %q/flag_on_pgrep_f %q/flag_on_pgrep_f.used; echo "set during the box checks by pgrep" > %q/HOLD; echo "$(date +%%s.%%N) flag_set pgrep" >> %q/tool_flags.log; fi\n[ "$1" = -f ] && [ -s %q/fake_engine_pid ] && { cat %q/fake_engine_pid; exit 0; }\nexit 1\n' \
+    "$CD" "$CD" "$CD" "$CD" "$ST" "$CD" "$CD" "$CD" > "$H/bin/pgrep"
   printf '#!/bin/bash\nexit 0\n' > "$H/bin/flatpak"; printf '#!/bin/bash\nexit 0\n' > "$H/bin/systemctl"
   # date: the real one, except `date +%%s` minus the seconds in $CD/date_back when that file exists (a clock stepped back)
   printf '#!/bin/bash\nif [ "$#" = 1 ] && [ "$1" = +%%s ] && [ -s %q/date_back ]; then echo $(( $(/usr/bin/date +%%s) - $(cat %q/date_back) )); exit 0; fi\nexec /usr/bin/date "$@"\n' "$CD" "$CD" > "$H/bin/date"
@@ -173,7 +195,8 @@ EOF
 start_drv() {
   local mode=$1; shift
   case ":$H/bin:/usr/bin:/bin:" in *"$REALHOME/.claude"*) die "PATH names the real .claude" ;; esac
-  env -i HOME="$H" PATH="$H/bin:/usr/bin:/bin" LC_ALL=C "$@" nice -n 19 bash "$DRV" "$mode" </dev/null > "$CD/driver.out" 2>&1 &
+  local dl=(); [ "$FXDL" = 1 ] && dl=(S4D2_HOLD_UNTIL_HHMM="$(date -d '-2 min' +%H%M)")   # not a cap case: ~24 h (a later VAR= wins)
+  env -i HOME="$H" PATH="$H/bin:/usr/bin:/bin" LC_ALL=C "${dl[@]}" "$@" nice -n 19 bash "$DRV" "$mode" </dev/null > "$CD/driver.out" 2>&1 &
   DPID=$!; DSTART=$(date +%s.%N)
 }
 SL() { echo "$ST/$1/series.log"; }   # <mode>
@@ -182,16 +205,21 @@ wait_line() { local i; for ((i = 0; i < $3 * 5; i++)); do command grep -Eq -- "$
 # wait_exit <seconds>: 0 when the driver ended (its rc in DRC)
 wait_exit() { local i; DRC=""
   for ((i = 0; i < $1 * 5; i++)); do kill -0 "$DPID" 2>/dev/null || { wait "$DPID"; DRC=$?; DPID=""; return 0; }; sleep 0.2; done; return 1; }
-stop_drv() {   # cleanup after a case (or a mutant that did not stop): TERM, 15 s, KILL
-  [ -n "$DPID" ] || return 0
-  kill -TERM "$DPID" 2>/dev/null; wait_exit 15 && return 0
-  kill -KILL "$DPID" 2>/dev/null; wait "$DPID" 2>/dev/null; DPID=""; }
+stop_drv() {   # cleanup after a case (or a mutant that did not stop): TERM, 15 s, KILL; then every process it started
+  if [ -n "$DPID" ]; then
+    DESC="$DESC"$'\n'"$(desc_of "$DPID")"   # listed while the driver lives (an orphan has no parent link any more)
+    kill -TERM "$DPID" 2>/dev/null; wait_exit 15 || { DESC="$DESC"$'\n'"$(desc_of "$DPID")"; kill -KILL "$DPID" 2>/dev/null; wait "$DPID" 2>/dev/null; DPID=""; }
+  fi
+  kill_list "$DESC"$'\n'"$FXPIDS"; sleep 0.3
+  LEFT=$(left_of "$DESC"$'\n'"$FXPIDS"); DESC=""; FXPIDS=""; return 0; }
 fail() { FAILWHY=$1; return 1; }
 lines() { command grep -c . "$1" 2>/dev/null || true; }
 starts_of() { awk -v t="$1" '$2 == "start" && $3 == t {print $1}' "$CD/stub_boots.log" 2>/dev/null; }   # <tag>
 later() { awk -v a="$1" -v b="$2" 'BEGIN {exit !(a + 0 > b + 0)}'; }   # a > b
 no_forbidden() { [ ! -e "$CD/forbidden.log" ] || fail "forbidden_tool: $(head -2 "$CD/forbidden.log" | tr '\n' ' ')"; }
-unflag() { mv "$ST/HOLD" "$CD/HOLD.removed.$(date +%s%N)" && TRM=$(date +%s.%N); }   # the person's "clear the flag"; no rm
+unflag() {   # the person's "clear the flag" (no rm); TRM = the rename's own ctime (CodeRabbit 2026-11-28: a time taken
+             # after the mv could be later than a boot that legally followed it; the kernel's coarse clock is <= the mv)
+  local d; d=$CD/HOLD.removed.$(date +%s%N); mv "$ST/HOLD" "$d" && TRM=$(stat -c %.9Z -- "$d"); }
 
 queue_clean() { ! command grep -q '^engineperf ' "$H/.claude/overseer/QUIET-QUEUE" 2>/dev/null || fail "queue_left: $(cat "$H/.claude/overseer/QUIET-QUEUE")"; }
 claim_story() {   # <claims expected>: each claim released once by its id; no second release, no name release, no claim
@@ -212,6 +240,7 @@ ts_rel() { command grep " RELEASE $1\$" "$CD/releases.log" | head -1 | cut -d' '
 # each: <driver source> <name>; 0 pass | 1 fail with FAILWHY = "<check name>: <detail>"
 case_noflag() {   # series straight through, the driver vs the pre-hold driver (git) on the same fixture
   local A B PIDA PIDB RA RB STA
+  load_orig || return 1
   make_tree "$RUN/noflag_orig" series "$ORIGSRC" s4d2_run_prehold.sh; A=$CD; STA=$ST; start_drv series; PIDA=$DPID
   make_tree "$RUN/noflag_hold" series "$1" s4d2_run.sh; B=$CD; start_drv series; PIDB=$DPID
   DPID=$PIDA; CD=$A; wait_exit 400 || { stop_drv; DPID=$PIDB; fail "orig_no_end"; return 1; }; RA=$DRC
@@ -394,7 +423,7 @@ case_retry() {   # s4p_o1 ends rc 4 and sets the flag: parked between it and s4p
 case_guard() {   # the fixture inputs are refused outside a marked fixture tree, and bad values are refused
   make_tree "$RUN/guard" probe "$1" s4d2_run.sh
   mv "$P/.s4d2-hold-fixture-root" "$CD/marker.moved"
-  local v
+  local v FXDL=0   # each input alone: no default deadline here
   for v in S4D2_HOLD_POLL_S=1 S4D2_RECLAIM_POLL_S=3 S4D2_HOLD_UNTIL_HHMM=2100; do
     start_drv probe "$v"; wait_exit 30 || { fail "no_end"; return 1; }
     [ "$DRC" = 2 ] && command grep -q "REFUSED: S4D2_HOLD_POLL_S / S4D2_RECLAIM_POLL_S / S4D2_HOLD_UNTIL_HHMM are set: honoured only in a fixture tree" "$CD/driver.out" || { fail "unmarked_not_refused: $v rc $DRC"; return 1; }
@@ -629,6 +658,123 @@ case_finish_hang() {   # finish()'s own release, bounded (s4d2 only): the tool h
   [ "$(lines "$ST/probe/done.txt")" = 1 ] || { fail "done"; return 1; }
   no_forbidden; }
 
+# ---- CodeRabbit 2026-11-28 ----
+case_late_grant() {   # a re-claim begun before HOLD_UNTIL and granted after it: box stop, no boot, that claim released by its id
+  cap_target; park_then "$1" "late_grant_$2" S4D2_HOLD_UNTIL_HHMM="$TGT_HHMM" || return 1
+  local hm="${TGT_HHMM:0:2}:${TGT_HHMM:2:2}" cs
+  echo $(( TGT + 3 )) > "$CD/claim_slow"   # the granted claim call returns 3 s after HOLD_UNTIL (well inside its 60-s bound)
+  while [ "$(date +%s)" -lt $(( TGT - 20 )) ]; do sleep 0.5; done
+  unflag || { fail "unflag"; return 1; }
+  wait_line "$CD/tool_flags.log" "slow claim fx-2 until" 20 || { fail "setup: no slow re-claim ($(tail -2 "$(SL probe)" | tr '\n' ' '))"; return 1; }
+  cs=$(awk '/slow claim fx-2 until/ {print $1}' "$CD/tool_flags.log")
+  later "$TGT" "$cs" || { fail "setup: the re-claim began after HOLD_UNTIL ($cs >= $TGT)"; return 1; }
+  wait_exit 90 || { fail "no_stop: alive after the late grant"; return 1; }
+  [ ! -s "$CD/stub_boots.log" ] || { fail "late_grant_used: $(head -1 "$CD/stub_boots.log") (HOLD_UNTIL $TGT)"; return 1; }
+  [ "$DRC" = 1 ] || { fail "rc: $DRC"; return 1; }
+  command grep -q "^class=box reason=hold reached $hm (HOLD_UNTIL) before s4p_probe: the re-claim fx-2 was granted only after it (not used; released by the stop)$" "$ST/probe/stop.txt" || { fail "stop: $(cat "$ST/probe/stop.txt")"; return 1; }
+  command grep -q " RELEASE fx-2$" "$CD/releases.log" || { fail "late_grant_not_released"; return 1; }
+  claim_story 2 && no_forbidden; }
+case_parked_engine() {   # TERM while parked mid-series, another job's engine (a stub) in run/prefix: not checked, not killed
+  make_tree "$RUN/parked_engine_$2" series "$1" s4d2_run.sh
+  : > "$CD/flag_during_s4p_off2a"
+  start_drv series S4D2_HOLD_POLL_S=1
+  wait_line "$(SL series)" "parked before s4p_on2a" 120 || { fail "never_parked"; return 1; }
+  cp /usr/bin/sleep "$CD/wine-fx-engine" || { fail "setup: cp"; return 1; }   # a binary whose path names wine (the lib's engine test)
+  env WINEPREFIX="$P/run/prefix" "$CD/wine-fx-engine" 300 </dev/null >/dev/null 2>&1 &
+  local ep=$! est; disown "$ep" 2>/dev/null; est=$(st_of "$ep"); FXPIDS="$FXPIDS"$'\n'"$ep $est"; echo "$ep" > "$CD/fake_engine_pid"
+  wait_line "$(SL series)" "seen while parked before s4p_on2a .*: engine: " 15 || { fail "setup: the stub engine was not seen ($(tail -2 "$(SL series)" | tr '\n' ' '))"; return 1; }
+  kill -TERM "$DPID"
+  wait_exit 90 || { fail "no_exit_on_TERM"; return 1; }
+  ! command grep -q 'wineserver' "$CD/forbidden.log" 2>/dev/null || { fail "engine_touched_while_parked: $(command grep -m1 wineserver "$CD/forbidden.log")"; return 1; }
+  [ "$(st_of "$ep")" = "$est" ] || { fail "engine_gone: the other job's stub engine $ep ended"; return 1; }
+  [ "$DRC" = 143 ] || { fail "rc: $DRC"; return 1; }
+  command grep -q "^class=box reason=cancelled by a signal (TERM) while parked before s4p_on2a (no claim held)$" "$ST/series/stop.txt" || { fail "stop: $(cat "$ST/series/stop.txt")"; return 1; }
+  command grep -q "stopped while parked before s4p_on2a: run/prefix not checked, no engine touched" "$(SL series)" || { fail "no_parked_line"; return 1; }
+  claim_story 1 && no_forbidden; }
+case_term_grant() {   # TERM held during a GRANTED re-claim, another engineperf claim live: ours released by its id (not by name)
+  park_then "$1" "term_grant_$2" S4D2_RECLAIM_POLL_S=3 || return 1
+  echo $(( $(date +%s) + 8 )) > "$CD/claim_slow"; : > "$CD/claim_foreign"
+  unflag || { fail "unflag"; return 1; }
+  wait_line "$CD/tool_flags.log" "slow claim fx-2 until" 20 || { fail "setup: no slow re-claim"; return 1; }
+  [ -s "$H/.claude/overseer/QUIET-REQUIRED-2" ] || { fail "setup: no foreign engineperf claim"; return 1; }
+  kill -TERM "$DPID"
+  wait_exit 40 || { fail "no_exit_on_TERM"; return 1; }
+  command grep -q " RELEASE fx-2$" "$CD/releases.log" || { fail "grant_not_released: $(command grep -E 'NOT released|released' "$(SL probe)" | tail -1)"; return 1; }
+  [ "$DRC" = 143 ] || { fail "rc: $DRC"; return 1; }
+  command grep -q "^class=box reason=cancelled by a signal while parked before s4p_probe$" "$ST/probe/stop.txt" || { fail "stop: $(cat "$ST/probe/stop.txt")"; return 1; }
+  [ ! -s "$CD/stub_boots.log" ] || { fail "boot_started"; return 1; }
+  claim_story 2 && no_forbidden; }
+case_preflight_flag() {   # the flag back during the re-claim's box checks: no claim call, no want; then resumes
+  park_then "$1" "preflight_flag_$2" S4D2_RECLAIM_POLL_S=3 || return 1
+  echo 1 > "$CD/claim_refuse_n"; unflag || { fail "unflag"; return 1; }
+  wait_line "$(SL probe)" "re-claim not granted, still parked" 15 || { fail "setup: no refusal line"; return 1; }
+  local c1 w1; c1=$(command grep -c ' claim engineperf ' "$CD/qr_calls.log"); w1=$(command grep -c ' want engineperf ' "$CD/qr_calls.log")
+  : > "$CD/flag_on_pgrep_f"
+  wait_line "$CD/tool_flags.log" "flag_set pgrep" 15 || { fail "setup: the flag was not set during the box checks"; return 1; }
+  sleep 3
+  [ "$(command grep -c ' claim engineperf ' "$CD/qr_calls.log")" = "$c1" ] || { fail "claim_after_box_check_flag: $(( $(command grep -c ' claim engineperf ' "$CD/qr_calls.log") - c1 )) claim call(s) with the flag back"; return 1; }
+  [ "$(command grep -c ' want engineperf ' "$CD/qr_calls.log")" = "$w1" ] || { fail "want_after_box_check_flag"; return 1; }
+  command grep -q "flag set again during the box checks of the re-claim before s4p_probe: no claim made, parked as before" "$(SL probe)" || { fail "no_line"; return 1; }
+  unflag || { fail "unflag2"; return 1; }
+  wait_exit 60 || { fail "no_end"; return 1; }
+  [ "$DRC" = 0 ] || { fail "rc: $DRC ($(cat "$ST/probe/stop.txt"))"; return 1; }
+  later "$(starts_of s4p_probe | head -1)" "$TRM" || { fail "boot_before_unflag"; return 1; }
+  claim_story 2 && no_forbidden; }
+withdraw_setup() {   # <src> <case dir> <trigger>: parked, a refused re-claim left our want, then the flag again with <trigger> armed
+  park_then "$1" "$2" S4D2_RECLAIM_POLL_S=4 || return 1
+  : > "$CD/claim_refuse_always"; unflag || { fail "unflag"; return 1; }
+  wait_line "$(SL probe)" "re-claim not granted, still parked" 15 || { fail "setup: no refusal line"; return 1; }
+  wait_line "$H/.claude/overseer/QUIET-QUEUE" "^engineperf " 5 || { fail "setup: no queue entry"; return 1; }
+  : > "$CD/$3"; echo "back in VR" > "$ST/HOLD"
+  wait_line "$CD/tool_flags.log" "hang withdraw" 15 || { fail "setup: no hanging withdraw"; return 1; }
+  wait_line "$(SL probe)" "queue entry under engineperf NOT withdrawn: the claim tool gave no answer within 60s \(kept pending" 80 || { fail "withdraw_not_bounded"; return 1; }
+}
+case_withdraw_hang() {   # a withdraw that times out stays pending: retried at the next flagged poll, the entry goes
+  withdraw_setup "$1" "withdraw_hang_$2" withdraw_hang || return 1
+  wait_line "$(SL probe)" "withdrew the queue entry under engineperf" 10 || { fail "want_left_after_timeout: no retry ($(cat "$H/.claude/overseer/QUIET-QUEUE" 2>/dev/null))"; return 1; }
+  ! command grep -q '^engineperf ' "$H/.claude/overseer/QUIET-QUEUE" || { fail "want_left_after_timeout: $(cat "$H/.claude/overseer/QUIET-QUEUE")"; return 1; }
+  [ "$(command grep -c ' withdraw engineperf' "$CD/qr_calls.log")" = 2 ] || { fail "withdraw_calls: $(command grep -c ' withdraw engineperf' "$CD/qr_calls.log") (want 2)"; return 1; }
+  kill -TERM "$DPID"; wait_exit 20 || { fail "no_exit_on_TERM"; return 1; }
+  [ "$DRC" = 143 ] || { fail "rc: $DRC"; return 1; }
+  claim_story 1 && no_forbidden; }
+case_withdraw_replaced() {   # the timed-out withdraw removed our entry and another job's want took its place: the retry leaves it
+  withdraw_setup "$1" "withdraw_replaced_$2" withdraw_hang_replace || return 1
+  sleep 3
+  command grep -q '^engineperf 1000000000 ' "$H/.claude/overseer/QUIET-QUEUE" && [ "$(command grep -c ' withdraw engineperf' "$CD/qr_calls.log")" = 1 ] \
+    || { fail "replacement_withdrawn: queue '$(cat "$H/.claude/overseer/QUIET-QUEUE" 2>/dev/null)', $(command grep -c ' withdraw engineperf' "$CD/qr_calls.log") withdraw call(s)"; return 1; }
+  command grep -q "queue entry under engineperf NOT withdrawn on the retry: it is not the line this run's want wrote" "$(SL probe)" || { fail "no_ownership_line"; return 1; }
+  kill -TERM "$DPID"; wait_exit 20 || { fail "no_exit_on_TERM"; return 1; }
+  [ "$DRC" = 143 ] || { fail "rc: $DRC"; return 1; }
+  [ "$(command grep -c ' withdraw engineperf' "$CD/qr_calls.log")" = 1 ] || { fail "replacement_withdrawn_at_finish"; return 1; }
+  no_forbidden; }
+case_name_unconfirmed() {   # the by-name release (the claim printed no id) times out: never logged as released
+  make_tree "$RUN/name_unconfirmed_$2" probe "$1" s4d2_run.sh
+  : > "$CD/claim_no_id"; : > "$CD/release_hang_always"
+  start_drv probe
+  wait_line "$CD/tool_flags.log" "hang release" 60 || { fail "setup: no hanging release ($(tail -2 "$CD/driver.out" | tr '\n' ' '))"; return 1; }
+  wait_exit 80 || { fail "no_end"; return 1; }
+  ! command grep -q "released the claim carrying .* by name" "$(SL probe)" || { fail "unconfirmed_release_reported: $(command grep -m1 'by name' "$(SL probe)")"; return 1; }
+  command grep -q "claim carrying s4d2-probe-.* NOT confirmed released by name (the claim tool gave no answer within 60s): still live; it expires by itself (<= 60 min)" "$(SL probe)" || { fail "no_line: $(command grep 'by name' "$(SL probe)")"; return 1; }
+  [ "$DRC" = 1 ] || { fail "rc: $DRC"; return 1; }
+  command grep -q "^class=box reason=the claim was granted but printed no claim-id" "$ST/probe/stop.txt" || { fail "stop: $(cat "$ST/probe/stop.txt")"; return 1; }
+  no_forbidden; }
+case_probe_b_gates() {   # probe_b: flag set during the gates, stop while parked: the first probe's folder is NOT renamed, and
+                         # a restart (the stopped attempt's state folder moved aside by hand) passes probe_b's start checks
+  make_tree "$RUN/probe_b_gates_$2" probe "$1" s4d2_run.sh
+  printf 'fixture reading\nPROBE STOP npc: fixture\nS4D2 PROBE: STOP (1 rules)\n' > "$S4/probe_readings.txt"
+  mkdir -p "$P/out/det_s4p_probe" && echo "first probe" > "$P/out/det_s4p_probe/marker.txt" || { fail "setup"; return 1; }
+  : > "$CD/flag_on_renew"
+  start_drv probe_b S4D2_HOLD_POLL_S=1
+  wait_line "$ST/probe_b/series.log" "parked before s4p_probe: set during the gates by the tool" 60 || { fail "never_parked: $(tail -2 "$CD/driver.out" | tr '\n' ' ')"; return 1; }
+  sleep 1; kill -TERM "$DPID"; wait_exit 20 || { fail "no_exit_on_TERM"; return 1; }
+  [ -s "$P/out/det_s4p_probe/marker.txt" ] && [ ! -e "$P/out/det_s4p_probe_a" ] || { fail "probe_renamed_at_stop: $(ls -d "$P"/out/det_s4p_probe* | tr '\n' ' ')"; return 1; }
+  [ "$DRC" = 143 ] || { fail "rc: $DRC"; return 1; }
+  [ ! -s "$CD/stub_boots.log" ] || { fail "boot_started"; return 1; }
+  mv "$ST/probe_b" "$CD/state_probe_b.stopped" && unflag || { fail "setup: restore"; return 1; }
+  env -i HOME="$H" PATH="$H/bin:/usr/bin:/bin" LC_ALL=C nice -n 19 bash "$DRV" probe_b --preflight-only </dev/null > "$CD/driver_restart.out" 2>&1; DRC=$?
+  [ "$DRC" = 0 ] && command grep -q "^preflight ok (probe_b)" "$CD/driver_restart.out" || { fail "restart_refused: rc $DRC $(head -2 "$CD/driver_restart.out" | tr '\n' ' ')"; return 1; }
+  claim_story 1 && no_forbidden; }
+
 # ---------------------------------------------------------------- mutants ----
 MD=$RUN/mutants; mkdir -p "$MD"
 mk_mutant() {   # <name> <want diff lines> <sed args...>
@@ -644,7 +790,9 @@ mk_mutant cap_never 4 -e 's/^    \[ "\$now" -ge "\$HOLD_UNTIL" \] && { held pbou
   -e 's/^    left=\$(( HOLD_UNTIL - \$(date +%s) ))/    left=$(( HOLD_UNTIL + 999999 - $(date +%s) ))/'
 mk_mutant cap_today_if_past 2 -e 's/^    \[ -n "\$e" \] && \[ "\$e" -gt "\$t0" \] && { echo "\$e"; return 0; }/    [ -n "$e" ] \&\& { echo "$e"; return 0; }/'
 mk_mutant reclaim_every_poll 2 -e 's/^    elif \[ \$(( now - lastc )) -ge "\$RECLAIM_POLL_S" \]; then /    elif true; then /'
-mk_mutant reflag_ignored 2 -e 's/^    if hold_present; then$/    if hold_present \&\& [ "$lastc" = 0 ]; then/'
+# reflag_ignored also drops the re-check after the re-claim's box checks (CodeRabbit 2026-11-28), a second defence that
+# alone masks the first (full run 2026-11-28 20:50: the one-line mutant passed the case)
+mk_mutant reflag_ignored 3 -e 's/^    if hold_present; then$/    if hold_present \&\& [ "$lastc" = 0 ]; then/' -e '/^    hold_present \&\& return 3   # CodeRabbit/d'
 mk_mutant reclaim_skipped 2 -e 's/^      reclaim_pass; rp=\$?$/      rp=0; CLAIM_ID0=${RELEASED##* }/'
 mk_mutant title_wait_removed 2 -e 's/^    elif ! box_ok_title; then /    elif false; then /'
 mk_mutant memory_ignored 4 -e 's/^    elif ! box_ok_title; then /    elif false; then /' \
@@ -661,6 +809,14 @@ mk_mutant claim_unbounded 2 -e 's/^  timeout -k 5 "\$PARK_QR_TO_S" env "\${BOX_Q
 mk_mutant orphan_ignored 2 -e 's/^               held pbound reclaim_orphan || { park_traps; return 2; }; park_traps ;;$/               ;;/'
 mk_mutant clock_unclamped 1 -e '/^    \[ "\$now" -lt "\$lastc" \] && lastc=\$now/d'
 mk_mutant finish_unbounded 1 -e "/^  QR_TO=\$PARK_QR_TO_S   # hold port: finish()'s own claim-tool calls/d"
+mk_mutant late_grant_used 1 -e '/^        \[ "\$(date +%s)" -ge "\$HOLD_UNTIL" \] && { halt box "hold reached \$HOLD_UNTIL_HM (HOLD_UNTIL) before \$t: the re-claim/d'
+mk_mutant parked_engines_touched 1 -e '/^    \[ "\$BOOTED" = 1 \] && \[ -n "\$PARKED" \] && { log "stopped while parked before/d'
+mk_mutant grant_id_late 1 -e '/^  \[ "\$r" = 0 \] && reclaim_id && CLAIM_ID0=\$RECLAIM_ID/d'
+mk_mutant box_check_flag_ignored 1 -e '/^    hold_present && return 3   # CodeRabbit/d'
+mk_mutant withdraw_pending_dropped 2 -e 's/^                    WANTED=1; WDPEND=1; return 0 ;;   # CodeRabbit 2026-11-28: OURQ stays 1$/                    ;;/'
+mk_mutant withdraw_owner_unchecked 2 -e 's/^    1) if \[ "\$WDPEND" = 1 \] && { \[ -z "\$OURQLINE" \] || \[ "\$(q_line)" != "\$OURQLINE" \]; }; then .*/    1) if false; then/'
+mk_mutant name_release_unverified 2 -e 's/^         qr release \$W; r=\$?; box_claim_has_token \$W "\$TOKEN"; case \$? in   # CodeRabbit/         qr release $W; r=$?; case 1 in   # CodeRabbit/'
+mk_mutant rename_before_flag_check 2 -e '/^    pre_boot "\$t" || finish/d' -e 's/^\(    hold_present && { log "flag present after the gates of\)/    pre_boot "$t" || finish\n\1/'
 mk_mutant lib_var_unchecked 3 -e 's/^  declare -p "\$_v" >\/dev\/null 2>&1 || libfail "\$BOXLIB does not define \$_v"/  :/' -e '/^case "\$BOX_LINGER_S" in/d'
 
 
@@ -670,6 +826,7 @@ run_case() {   # <name> <function> <source> [<expected failing check> for a muta
   NALL=$((NALL + 1)); FAILWHY=""; t0=$(date +%s)
   "$fn" "$src" "$name"; r=$?
   stop_drv
+  [ -n "$LEFT" ] && { r=1; want=""; FAILWHY="fixture_leftover: pid(s) $LEFT still alive after the cleanup"; }
   if [ -z "$want" ]; then
     [ $r = 0 ] && res=PASS || res="FAIL ($FAILWHY)"
   else
@@ -713,6 +870,14 @@ run_case flag_kind_link         case_flag_kind       "$HOLDSRC"
 run_case clock_stepped_back     case_clock_back      "$HOLDSRC"
 run_case lib_var_missing        case_lib_var         "$HOLDSRC"
 run_case finish_release_hangs   case_finish_hang     "$HOLDSRC"
+run_case late_grant_after_cap   case_late_grant      "$HOLDSRC"
+run_case term_parked_foreign_engine case_parked_engine "$HOLDSRC"
+run_case term_during_granted_reclaim case_term_grant  "$HOLDSRC"
+run_case flag_back_in_box_checks case_preflight_flag  "$HOLDSRC"
+run_case withdraw_hangs_once    case_withdraw_hang   "$HOLDSRC"
+run_case withdraw_entry_replaced case_withdraw_replaced "$HOLDSRC"
+run_case name_release_unconfirmed case_name_unconfirmed "$HOLDSRC"
+run_case probe_b_flag_during_gates case_probe_b_gates "$HOLDSRC"
 run_case mutant_no_hold_check        case_during_boot   "$MD/no_hold_check.sh"         boot_started_while_flag
 run_case mutant_check_in_boot        case_during_boot   "$MD/check_in_boot.sh"         park_place
 run_case mutant_check_in_boot_start  case_before_start  "$MD/check_in_boot.sh"         boot_started_while_flag
@@ -737,6 +902,14 @@ run_case mutant_orphan_ignored       case_claim_hang    "$MD/orphan_ignored.sh" 
 run_case mutant_clock_unclamped      case_clock_back    "$MD/clock_unclamped.sh"       no_reclaim_after_clock_step
 run_case mutant_finish_unbounded     case_finish_hang   "$MD/finish_unbounded.sh"      finish_not_bounded
 run_case mutant_lib_var_unchecked    case_lib_var       "$MD/lib_var_unchecked.sh"     lib_var_not_refused
+run_case mutant_late_grant_used      case_late_grant    "$MD/late_grant_used.sh"       late_grant_used
+run_case mutant_parked_engines_touched case_parked_engine "$MD/parked_engines_touched.sh" engine_touched_while_parked
+run_case mutant_grant_id_late        case_term_grant    "$MD/grant_id_late.sh"         grant_not_released
+run_case mutant_box_check_flag_ignored case_preflight_flag "$MD/box_check_flag_ignored.sh" claim_after_box_check_flag
+run_case mutant_withdraw_pending_dropped case_withdraw_hang "$MD/withdraw_pending_dropped.sh" want_left_after_timeout
+run_case mutant_withdraw_owner_unchecked case_withdraw_replaced "$MD/withdraw_owner_unchecked.sh" replacement_withdrawn
+run_case mutant_name_release_unverified case_name_unconfirmed "$MD/name_release_unverified.sh" unconfirmed_release_reported
+run_case mutant_rename_before_flag_check case_probe_b_gates "$MD/rename_before_flag_check.sh" probe_renamed_at_stop
 echo "wall $(( $(date +%s) - T0 ))s; run folder $RUN"
 printf '%s' "$RESULTS" > "$RUN/results.txt"
 DONE=1

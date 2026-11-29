@@ -273,8 +273,8 @@ and require exit 1 and the wrapper's FAIL last line. No existing expectation cha
 S4D2 SELFTEST: PASS (88/88), exit 0, 5.4 s, folder selftest-runs/20261128-125740-3233760; by hand, crash exit 1 and
 fail exit 1. s4d2_selftest.sh is now sha256 d957480e8e0da44e7eac05ac23939b4bfdc91c6d5c6399d821078ff36dc4b2a3
 (was 8e7e33a93d3e1713...). Scorer and driver unchanged.
-Still open: common/box_preflight_selftest.sh ends on an `echo` too, so it exits 0 on a FAIL (bash only, no hidden
-crash). To fix and re-run when no series of ours is on the box.
+common/box_preflight_selftest.sh ended on an `echo` too (exit 0 on a FAIL; bash only, no hidden crash): FIXED
+2026-11-28 evening, see the hold section below (195/195, and FAIL exit 1 shown with a one-case-short copy).
 
 ## Hold between boots, ported into s4d2_run.sh (2026-11-28, desk only; the driver is still a DRAFT, nothing booted)
 - Limits first. Not registered; Security has not seen this driver revision; no series has used hold mode anywhere.
@@ -285,7 +285,8 @@ crash). To fix and re-run when no series of ours is on the box.
   no case). The flag is not checked before the first claim (s4d1 NOTES 12, N-7).
 - s4d2_run.sh: fd07a9c4... (commit 5629ef4c) -> sha256 2c5b8ac6b37bbedee514154becfdb431aa9d90423d9cadeaa51d1d4419a7cb0e,
   239 changed lines in 16 hunks. The hold section is s4d1_run_hold.sh revision 4 (s4d1 NOTES 12), flag file
-  out/s4d2_state/HOLD (set: echo "reason" > out/s4d2_state/HOLD; clear: rm that file).
+  out/s4d2_state/HOLD (set: mkdir -p out/s4d2_state && echo "reason" > out/s4d2_state/HOLD; clear: rm that
+  file. The mkdir matters only on a clean tree before the first start).
 - New against revision 4, possible because this driver is not registered: finish()'s own release and withdraw run under
   the same 60 s bound (QR_TO set in finish; helper qr_said names a timeout in the log). A claim tool that hangs for good
   no longer hangs the stop path: the log says "claim <id> NOT released: the claim tool gave no answer within 60s; it
@@ -309,3 +310,34 @@ crash). To fix and re-run when no series of ours is on the box.
   (194/195), exit 1.
 - To do before registration: Security on the new driver hash; the PREREG's stop rules need the hold rules (sightings
   while parked are logged, not stops; the 21:00 cap; release at the park and re-claim; never resume unclaimed).
+
+## Hold mode revision 5 in s4d2_run.sh (2026-11-28 night, desk only; after CodeRabbit's review of the hold commits)
+- Limits first. Still a draft: not registered, Security has not seen it, no series has used hold mode. Not tested:
+  probe_fix mode in the hold fixture; a real 21:00 stop or one across a DST change; the real claim tool (stubs only);
+  the withdraw retry inside finish() (the retry at the next flagged poll has a case). The flag-removal time in the
+  fixture is the renamed file's ctime, which can read a few ms before the move, so the boot-after-removal check is
+  weaker by that much. The withdraw retry tells "our" queue entry by its line; a want by another job of the same worker
+  in the same second would write an identical line.
+- Review record: plan-facts/coderabbit-hold-mode-2026-11-28.txt (20 findings on 0ff9602c5..a062f7b3d). Every finding
+  that points at s4d2 was confirmed against the code and fixed here, each with a case and a mutant where one is possible:
+  1. A re-claim granted at or after the 21:00 cap (the call began before it) is not used: box stop, finish() releases it.
+  2. A stop while parked never looks at or kills engines in run/prefix (before: stop_child ran engines_gone, and
+     box_wine_kill would have run `wineserver -k` on the next job's engines; the parked driver holds no claim).
+  3. The re-claim's id is stored inside the held call, so a signal held during a granted re-claim releases it by id.
+  4. The re-probe's rename of out/det_s4p_probe moved from gates() to pre_boot(), after the last flag check (a stop
+     while parked after the rename left a state that probe_b's start refuses). PREREG 2.1 has the restart step.
+  5. The flag is checked again after the box checks, before the claim call: back = no claim, no want.
+  6. A withdraw that timed out stays pending and is retried, only while the queue entry is the line this run wrote.
+  7. The by-name release logs "released" only when the token is verified gone.
+  8. Header: the HOLD command with `mkdir -p`. Fixture: non-cap cases get a cap about 24 h away (they failed when run
+     near 21:00), the removal time is the rename's ctime, stub children are ended by pid and start time, and the
+     historical driver is loaded only by the case that uses it.
+- Files: s4d2_run.sh sha256 76703a14daf1e865ecf0677bb420e213211e0b261fde6733abf43354f7a83803 (75 changed lines against
+  2c5b8ac6...); s4d2_hold_selftest.sh sha256 12b0f8a4b396fff567899154a2360f24e099ec77de2ce405cccc79606eb88771.
+- My own runs, 23:25-00:15: s4d2_selftest.sh 88/88 (folder selftest-runs/20261128-232548-2470102), common box self-test
+  195/195 (common/selftest-runs/20261128-232553-2471166), hold fixture 71/71 (39 cases, 32 mutants; wall 2957 s; folder
+  selftest-runs/hold-20261128-232605-2481197). All exit 0. Earlier run folders named above in this file were deleted as
+  superseded.
+- Test expectation changed with the driver unchanged: mutant reflag_ignored now also deletes the new flag check before
+  the claim call. That check is a second defence and masked the mutant (first full run of revision 5: 70/71).
+- s4d1/s4d1_run_hold.sh (revision 4) is NOT fixed and keeps these defects; it is frozen as a superseded reference.

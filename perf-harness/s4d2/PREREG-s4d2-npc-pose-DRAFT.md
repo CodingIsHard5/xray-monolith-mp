@@ -108,7 +108,9 @@ Labels:
   Test content unchanged.
 
 - 2026-11-28 (hold between boots ported, desk only): **s4d2_run.sh is now sha256
-  2c5b8ac6b37bbedee514154becfdb431aa9d90423d9cadeaa51d1d4419a7cb0e** (was fd07a9c4...). Hold mode as s4d1_run_hold.sh
+  2c5b8ac6b37bbedee514154becfdb431aa9d90423d9cadeaa51d1d4419a7cb0e** (was fd07a9c4...), and after revision 5 the same
+  night (CodeRabbit's findings; NOTES.md, last section) **76703a14daf1e865ecf0677bb420e213211e0b261fde6733abf43354f7a83803**
+  (fixture 12b0f8a4...: 71/71). Hold mode as s4d1_run_hold.sh
   revision 4, plus a 60 s bound on finish()'s own claim-tool calls; nothing about any boot changes (NOTES.md, last
   section). Fixture s4d2_hold_selftest.sh f1f8ee19...: 55/55. OPEN before registration: section 6.4 must gain the hold
   rules (sightings while parked are logged, not stops; the 21:00 cap; release at the park, re-claim at resume, never
@@ -371,6 +373,12 @@ are only `npc` and/or `attach`, and no other reading exists. After the boot's ga
 use it up), it renames the first probe's folder to `out/det_s4p_probe_a`, then boots the re-probe with the SAME tag
 `s4p_probe`, so its folder, det_tag and file names are what the reader expects. Its reading goes to
 `s4d2/probe_readings_b.txt`.
+
+**Restart after a box stop of a re-probe (added 2026-11-28 with the hold port).** The rename now happens after the
+gates AND after the last hold-flag check, right before the boot (`pre_boot`), so a box stop or a stop while parked
+leaves `out/det_s4p_probe` in place and the re-probe unused. Before the restart, the stopped attempt's state folder
+(`out/s4d2_state/probe_b`, or `probe_fix<n>`) must be moved aside by hand and named as a box stop: the script refuses
+an existing state folder (as 6.4 says for the series).
 
 A re-probe after a code or stimulus fix that a stop rule asks for is allowed as in s4d1 (the earlier folders are kept):
 `s4d2_run.sh probe_fix <n>` (n = 1, 2, ...). The documented manual step comes first: write `s4d2/probe_fix<n>.txt`

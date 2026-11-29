@@ -407,3 +407,11 @@ s4d1_run.sh is now sha256 33b1fd0a8f16aaf95f371ebb147bd11a4c77867da282d8a7e8d72a
   4. reclaim_refused_3: lower bound on the gap between re-claim attempts 2.5 s -> 1.5 s. Measured 2.03 s; lastc is in
      whole seconds, so with the fixture's 3 s interval a real gap can be just over 2 s. The every-poll mutant gives about
      1.02 s and still fails.
+
+## 13. s4d1_run_hold.sh is superseded (2026-11-28 night)
+- Do not use s4d1_run_hold.sh or port from it. CodeRabbit's review of the hold commits found defects that are real in
+  this file and are fixed only in s4d2/s4d2_run.sh revision 5 (s4d2/NOTES.md, last section): a re-claim granted after the
+  21:00 cap is used; a stop while parked can run `wineserver -k` on another job's engines in run/prefix; a signal during
+  a granted re-claim can leave the new claim live; a timed-out withdraw is not retried; the by-name release logs
+  "released" unverified. Its fixture also fails some cases when run near 21:00.
+- The file stays as the revision 4 record (d28e514a...). Any later driver takes its hold section from s4d2_run.sh.

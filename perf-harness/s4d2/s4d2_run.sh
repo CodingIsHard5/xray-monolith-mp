@@ -95,26 +95,41 @@
 # HOLD BETWEEN BOOTS (2026-11-28; ported from s4d1/s4d1_run_hold.sh revision 4, d28e514a, same behaviour and rulings).
 #   Nothing about any boot changes. Tested only by s4d2/s4d2_hold_selftest.sh (stubs).
 #   FLAG: out/s4d2_state/HOLD ($ST/HOLD, one flag for every mode). While it exists the driver parks before the next
-#   boot. Set: echo "reason" > ~/Projects/StalkerGameEngine/out/s4d2_state/HOLD
+#   boot. Set: mkdir -p ~/Projects/StalkerGameEngine/out/s4d2_state &&
+#              echo "reason" > ~/Projects/StalkerGameEngine/out/s4d2_state/HOLD
 #         clear: rm ~/Projects/StalkerGameEngine/out/s4d2_state/HOLD
+#   (out/s4d2_state is made by the driver's start (mkdir -p) and never removed; on a clean tree before the first run the
+#   mkdir is needed for a flag set before that start. A flag in a folder that does not exist cannot be written, so no
+#   flag is the result, never a refusal of the driver.)
 #   Checked at the top of the per-slot loop (after the previous boot was fully recorded, before the gates / claim renewal
 #   of the next; also before the first boot and before the one <tag>_r1 retry: a hold MAY precede that retry) and once
-#   more as the LAST step before the boot, after all gates (renewal and the re-probe's rename of out/det_s4p_probe
-#   included; the gates are re-run in full after the park, and the rename is then skipped: the folder is already moved).
+#   more as the LAST step before the boot, after all gates (renewal included; the gates are re-run in full after the
+#   park). The re-probe's rename of out/det_s4p_probe (probe_b, probe_fix) comes AFTER that last check (pre_boot), right
+#   before the boot: a park or a stop never leaves the first probe's folder renamed without a re-probe boot (CodeRabbit
+#   2026-11-28: a stop while parked after the rename left a state that probe_b's start checks refuse).
 #   A boot in progress is never touched. Any kind of file counts (plain, FIFO, directory, dangling link); only a plain
 #   file's first line (<= 120 chars, read under `timeout 2`) is logged as the reason.
 #   At park: the claim is RELEASED by its id; while parked NO claim is held and nothing is renewed. The flag and the box
 #   are polled every HOLD_POLL_S (15 s). When the flag is gone the driver waits, still parked and unclaimed, until
 #   box_ok_title and box_ok_roblox pass (no title now, and the library's sighting memory BOX_LINGER_S has run out, this
 #   shell's sightings while parked included), then takes a NEW claim with the start's own steps (box_preflight_all,
-#   claim, want_call, withdraw_mine; shared; token last). The claim-id is taken ONLY from the output of the claim call
-#   that returned 0. A refused claim keeps it parked; the next attempt comes RECLAIM_POLL_S (= POLL_S, 60 s) later,
+#   claim, want_call, withdraw_mine; shared; token last). The flag is checked once more after box_preflight_all, right
+#   before the claim call: back = no claim and no want, flagged state. The claim-id is taken ONLY from the output of the
+#   claim call that returned 0, and stored as CLAIM_ID0 inside that held call, so a signal held during a granted re-claim
+#   makes finish() release that claim by its id (not by name: another engineperf claim may nest beside ours, and the
+#   by-name path then leaves ours live). A refused claim keeps it parked; the next attempt comes RECLAIM_POLL_S (= POLL_S, 60 s) later,
 #   napping in HOLD_POLL_S steps so a signal is answered at once. A flag set again meanwhile returns it to the flagged
 #   state: no claim attempts, our queue entry withdrawn (none of ours exists while flagged). A flag that is back when a
 #   re-claim was just GRANTED: that claim is released at once and the driver parks on. Then the normal gates run.
 #   CAP BY THE CLOCK: the park (flag, title wait, re-claim wait) ends by a box stop at HOLD_UNTIL, the first
 #   HOLD_UNTIL_HHMM (2100, the fleet's park time) local time strictly after the park started, computed once with `date`
-#   at park start: a park is at most ~24 h (23 / 25 h across a DST change; see hold_until_epoch).
+#   at park start: a park is at most ~24 h (23 / 25 h across a DST change; see hold_until_epoch). A re-claim granted at
+#   or after HOLD_UNTIL (the call began before it) is not used: box stop, and finish() releases it by its id.
+#   ENGINES WHILE PARKED: no boot of ours runs while parked (each boot's own end already checked run/prefix: engines_gone)
+#   and the claim is released, so the box may be another job's (another run of ours, an X-Ray boot in run/prefix). A stop
+#   while parked therefore never looks at or kills engines in run/prefix (stop_child: PARKED set = no engines_gone).
+#   QUEUE ENTRY: a withdraw that timed out keeps the entry pending (WANTED / OURQ stay 1); the next flagged poll, the next
+#   cleanup and finish() retry it, only while the one entry under engineperf is still the line this run's want wrote.
 #   BOUNDED TOOL CALLS: every claim-tool call of the park path (release at the park, the re-claim's claim, want,
 #   withdraw) AND of finish() (withdraw, release) runs under `timeout -k 5 60` (qr's QR_TO): a held signal waits at most
 #   ~65 s, and a tool that hangs for good cannot keep the driver from ending (finish logs "... NOT released: the claim
@@ -479,7 +494,9 @@ engines_gone() {   # S-2: after our det_run.sh ended, no engine of the run tree 
   log "no engine left in $PFX"; return 0; }
 stop_child() {   # TERM our det_run.sh (its EXIT trap runs its cleanup), wait up to CHILD_GRACE_S (from date), then KILL; reap
   local t0
-  child_alive || { BP=""; [ "$BOOTED" = 1 ] && engines_gone; return 0; }
+  child_alive || { BP=""
+    [ "$BOOTED" = 1 ] && [ -n "$PARKED" ] && { log "stopped while parked before $PARKED: run/prefix not checked, no engine touched (no boot of ours runs; each boot's end checked it; the box may be another job's)"; return 0; }   # CodeRabbit 2026-11-28 (header HOLD)
+    [ "$BOOTED" = 1 ] && engines_gone; return 0; }
   kill -TERM "$BP" 2>/dev/null
   t0=$(date +%s)
   while child_alive && [ $(( $(date +%s) - t0 )) -lt "$CHILD_GRACE_S" ]; do sleep 1; done
@@ -507,7 +524,11 @@ release_mine() {   # release ONLY this call's own claim, by its id (re-check R-1
     return 0; fi
   box_claim_has_token $W "$TOKEN"; case $? in
     0) if box_ok_claims $W "$TOKEN"; then
-         qr release $W; r=$?; log "released the claim carrying $TOKEN by name (no claim-id; it was the only claim under $W) $(qr_said $r)"
+         qr release $W; r=$?; box_claim_has_token $W "$TOKEN"; case $? in   # CodeRabbit 2026-11-28: success only when verified gone
+           1) log "released the claim carrying $TOKEN by name (no claim-id; it was the only claim under $W) $(qr_said $r); no claim carries it now" ;;
+           0) log "claim carrying $TOKEN NOT confirmed released by name ($(qr_said $r)): still live; it expires by itself (<= $CLAIM_MIN min)" ;;
+           *) log "claim carrying $TOKEN NOT confirmed released by name ($(qr_said $r)): cannot tell ($BOX_WHY); it expires by itself (<= $CLAIM_MIN min)" ;;
+         esac
        else log "NOT released: the claim carrying $TOKEN has no claim-id and another claim under $W is live ($BOX_WHY); ours expires by itself (<= $CLAIM_MIN min)"; fi ;;
     1) log "no claim carrying $TOKEN found: nothing released" ;;
     *) log "NOT released: cannot tell which claim is this run's ($BOX_WHY); it expires by itself (<= $CLAIM_MIN min)" ;;
@@ -564,19 +585,28 @@ renew_call() {   # 0 = our claim extended; 1 = refused or no id; 3 = it printed 
 want_call() {
   box_queue_count $W || { log "queue unreadable ($BOX_WHY): want not sent"; return 0; }
   [ "$BOX_QN" -gt 0 ] && return 0   # an entry under our name exists (ours, or another job's: either way not re-sent)
-  qr want $W && { WANTED=1; OURQ=1; }; return 0; }   # SHARED: no EXCLUSIVE word
+  qr want $W && { WANTED=1; OURQ=1; OURQLINE=$(q_line); }; return 0; }   # SHARED: no EXCLUSIVE word
+OURQLINE=""; WDPEND=0   # the queue line this run's want wrote ("<w> <epoch> ..."); 1 = a withdraw timed out, retry pending
+q_line() { QW=$W awk '$1 == ENVIRON["QW"]' "$BOX_QUIET_DIR/QUIET-QUEUE" 2>/dev/null | head -1; }
 withdraw_mine() {
   local r
   [ "$WANTED" = 1 ] && [ "$OURQ" = 1 ] || return 0
   WANTED=0
-  box_queue_count $W || { log "queue unreadable ($BOX_WHY): not withdrawn (the entry is dropped by the tool's QUEUE_TTL or a later claim)"; return 0; }
+  box_queue_count $W || { log "queue unreadable ($BOX_WHY): not withdrawn (the entry is dropped by the tool's QUEUE_TTL or a later claim)"; WDPEND=0; OURQ=0; return 0; }
   case "$BOX_QN" in
     0) log "no queue entry under $W left: nothing to withdraw" ;;
-    1) qr withdraw $W; r=$?
-       case $r in 124|137) log "queue entry under $W NOT withdrawn: $(qr_said $r) (the tool's QUEUE_TTL drops it)" ;; *) log "withdrew the queue entry under $W (rc $r)" ;; esac ;;
+    1) if [ "$WDPEND" = 1 ] && { [ -z "$OURQLINE" ] || [ "$(q_line)" != "$OURQLINE" ]; }; then   # the retry: still the entry our want wrote?
+         log "queue entry under $W NOT withdrawn on the retry: it is not the line this run's want wrote ('$OURQLINE'; now '$(q_line)')"
+       else qr withdraw $W; r=$?
+         case $r in
+           124|137) log "queue entry under $W NOT withdrawn: $(qr_said $r) (kept pending: retried at the next cleanup and at the end; else the tool's QUEUE_TTL drops it)"
+                    WANTED=1; WDPEND=1; return 0 ;;   # CodeRabbit 2026-11-28: OURQ stays 1
+           *) log "withdrew the queue entry under $W (rc $r)" ;;
+         esac
+       fi ;;
     *) log "NOT withdrawn: $BOX_QN entries under $W (not only this run's)" ;;
   esac
-  OURQ=0; }
+  WDPEND=0; OURQ=0; }
 trap finish EXIT; trap on_sig TERM INT HUP
 
 # ---- one SHARED claim for the whole run (prereg 7: SHARED; exit codes only; capped wait) ----
@@ -648,6 +678,10 @@ gates() {   # <tag> <exe>: every pre-boot check; 1 = stop (halt set)
     *) halt fault "options restore before $t: $AXR_MSG"; return 1 ;;
   esac
   box_gate "last check before $t" || return 1
+  return 0
+}
+pre_boot() {   # <tag>: after the gates AND the last flag check (CodeRabbit 2026-11-28, header HOLD); 1 = stop (halt set)
+  local t=$1
   if [ -n "$MOVE_TO" ] && [ -d out/det_s4p_probe ]; then   # S2-5: the re-probe's rename, only once the gates passed
     [ -e "$MOVE_TO" ] && { halt fault "$MOVE_TO exists before the re-probe"; return 1; }
     mv -- out/det_s4p_probe "$MOVE_TO" || { halt fault "cannot rename out/det_s4p_probe to $MOVE_TO"; return 1; }
@@ -787,7 +821,13 @@ reclaim_call() {   # the re-claim's claim call, bounded (M-6); its OWN output in
   CLAIMTRY=1
   timeout -k 5 "$PARK_QR_TO_S" env "${BOX_QR_UNSET[@]}" "$T/quiet-required.sh" claim $W "$CLAIM_MIN" "$WHAT" > "$SD/reclaim_last.txt" 2>&1 </dev/null; r=$?
   cat "$SD/reclaim_last.txt" >> "$SD/claim_calls.txt" 2>/dev/null
+  [ "$r" = 0 ] && reclaim_id && CLAIM_ID0=$RECLAIM_ID   # CodeRabbit 2026-11-28: stored before held() can act on a signal
   return $r; }
+reclaim_id() {   # RECLAIM_ID = the id the last re-claim call printed; 0 = an id that was never released at a park
+  RECLAIM_ID=$(tr -d '\r' < "$SD/reclaim_last.txt" 2>/dev/null | sed -n 's/^claim-id: \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' | tail -1)
+  [ -n "$RECLAIM_ID" ] || return 1
+  case " $RELEASED " in *" $RECLAIM_ID "*) return 1 ;; esac
+  return 0; }
 reclaim_orphan() {   # after a timed-out claim call (under held, pbound): a claim it may have made carries our token
   box_claim_has_token $W "$TOKEN"; case $? in
     1) log "re-claim call timed out; no claim carries $TOKEN: nothing to undo"; return 0 ;;
@@ -800,14 +840,16 @@ reclaim_orphan() {   # after a timed-out claim call (under held, pbound): a clai
   esac
   return 1; }
 reclaim_pass() {   # one pass of the start's claim steps (acquire): box checks, claim (held), else want (held); 0 granted
-                   # (CLAIM_ID0 set from THAT call's output), 1 not granted (RECLAIM_WHY), 2 stop (PARK_WHY)
+                   # (CLAIM_ID0 set from THAT call's output), 1 not granted (RECLAIM_WHY), 2 stop (PARK_WHY),
+                   # 3 the flag is back after the box checks (no claim, no want made)
   local r id
   box_preflight_all shared "$DISP" "$W" "$TOKEN" >/dev/null; r=$?; RECLAIM_WHY=$(echo "$BOX_OUT" | tr '\n' ' ')   # this shell (S3-5)
   if [ $r = 0 ]; then
     [ "$(date +%s)" -ge "$HOLD_UNTIL" ] && { RECLAIM_WHY="past HOLD_UNTIL after the box checks"; return 1; }   # as N-5
+    hold_present && return 3   # CodeRabbit 2026-11-28: the flag came back during the box checks: no claim, no want
     held reclaim_call; r=$?; park_traps
     if [ $r = 0 ]; then
-      id=$(tr -d '\r' < "$SD/reclaim_last.txt" 2>/dev/null | sed -n 's/^claim-id: \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' | tail -1)
+      reclaim_id; id=$RECLAIM_ID
       [ -n "$id" ] || { PARK_WHY="the re-claim was granted but printed no claim-id: it cannot be renewed by id (S-1)"; return 2; }
       case " $RELEASED " in *" $id "*) PARK_WHY="the re-claim printed $id, an id released at a park"; return 2 ;; esac
       CLAIM_ID0=$id; return 0
@@ -870,8 +912,10 @@ hold_wait() {   # <tag>: park while $HOLD exists (header HOLD); 1 = stop (halt s
       lastc=$now
       reclaim_pass; rp=$?
       [ "$rp" = 2 ] && { halt box "parked before $t: $PARK_WHY"; return 1; }
+      [ "$rp" = 3 ] && { log "flag set again during the box checks of the re-claim before $t: no claim made, parked as before"; lastc=0; continue; }
       if [ "$rp" = 0 ]; then
         held pbound withdraw_mine; park_traps   # as acquire() after its claim
+        [ "$(date +%s)" -ge "$HOLD_UNTIL" ] && { halt box "hold reached $HOLD_UNTIL_HM (HOLD_UNTIL) before $t: the re-claim $CLAIM_ID0 was granted only after it (not used; released by the stop)"; return 1; }   # CodeRabbit 2026-11-28
         if hold_present; then   # M-1: the flag came back during the claim steps: release the new claim, park on
           log "flag set again during the re-claim before $t: the new claim $CLAIM_ID0 is released, parked as before"
           held pbound park_release || { park_traps; halt box "parked before $t: $PARK_WHY"; return 1; }
@@ -898,6 +942,7 @@ while IFS='|' read -r -u 3 tag exe lv; do
     hold_wait "$t" || finish   # the hold check: the previous boot fully recorded, before this one's gates (header HOLD)
     gates "$t" "$exe" || finish
     hold_present && { log "flag present after the gates of $t (claim $CLAIM_ID0 renewed by them): not booted; back to the hold"; continue; }   # the LAST check before the boot
+    pre_boot "$t" || finish   # the re-probe's rename and the new-folder checks: after the last flag check
     boot "$t" "$exe" "$lv"; brc=$?
     echo "$t rc=$brc" >> "$SD/boots.txt" || { halt fault "cannot append to $SD/boots.txt"; finish; }
     [ "$brc" = 0 ] && { echo "$t" >> "$SD/done.txt" || { halt fault "cannot append to $SD/done.txt"; finish; }; }   # N-13: completed boots only
