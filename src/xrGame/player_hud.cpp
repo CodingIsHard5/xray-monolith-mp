@@ -7746,6 +7746,23 @@ static void vr_pda_draw(IDSGraphManager* DM)
 		toeye.normalize_safe();
 		const float facing = rad2deg(acosf(_max(-1.f, _min(1.f, n.dotproduct(toeye)))));
 		Msg("* [vr3pdav] frame %u eye %d px %.2f %.2f screen_world %.4f %.4f %.4f facing_deg %.2f", g_vr_track.frame, eye, px, py, sc.x, sc.y, sc.z, facing);
+		{
+			// H2 check E6: the screen's normal and the model's size in the world, and the off hand's aim and grip axes
+			// (world), so the checker can say what the screen follows
+			extern ENGINE_API float g_vr_pda_tilt;
+			const vr_grip_info& GI = G;
+			if (GI.off_aim.valid && GI.off.valid)
+			{
+				Fmatrix A, Aw, Gm, Gw;
+				vr_pose_matrix(GI.off_aim, A);
+				Aw.mul_43(g_vr_track.track_to_world, A);
+				vr_pose_matrix(GI.off, Gm);
+				Gw.mul_43(g_vr_track.track_to_world, Gm);
+				Msg("* [vr3pdan] frame %u eye %d hand %s normal %.5f %.5f %.5f size %.5f %.5f %.5f aim_i %.5f %.5f %.5f aim_j %.5f %.5f %.5f aim_k %.5f %.5f %.5f grip_j %.5f %.5f %.5f grip_k %.5f %.5f %.5f tilt %.2f",
+					g_vr_track.frame, eye, S.hand == gun_h ? "gun" : "off", n.x, n.y, n.z, V.xf.i.magnitude(), V.xf.j.magnitude(), V.xf.k.magnitude(), Aw.i.x, Aw.i.y, Aw.i.z, Aw.j.x, Aw.j.y, Aw.j.z,
+					Aw.k.x, Aw.k.y, Aw.k.z, Gw.j.x, Gw.j.y, Gw.j.z, Gw.k.x, Gw.k.y, Gw.k.z, g_vr_pda_tilt);
+			}
+		}
 		if (int(g_vr_track.frame) == S.grid_frame)
 			for (int a = -4; a <= 4; ++a)
 				for (int b = -4; b <= 4; ++b)
