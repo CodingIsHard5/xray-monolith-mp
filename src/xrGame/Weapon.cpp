@@ -189,6 +189,8 @@ void CWeapon::Hit(SHit* pHDS)
 #include "../Include/xrRender/KinematicsAnimated.h"
 #include "../Include/xrRender/animation_blend.h"
 u32 g_sim_nanwit_ik_dt0 = 0; // IKLimb.cpp: IK steps taken with Device.fTimeDelta <= 0 while not paused
+// the fix's counters (IKLimbsController.cpp, sim_ik_guard.h)
+extern u32 g_sim_ik_run_tick, g_sim_ik_restore, g_sim_ik_offset, g_sim_ik_skip_nosave, g_sim_ik_skip_diff, g_sim_ik_skel_offset, g_sim_ik_max_offset;
 static int s_nanwit_on = -1;
 static u32 s_nanwit_total = 0, s_nanwit_bad_tick = 0, s_nanwit_bad_notick = 0, s_nanwit_events = 0;
 static u32 s_nanwit_dt0_place = 0; // placements seen with Device.fTimeDelta <= 0
@@ -224,8 +226,13 @@ static void sim_nanwit(CWeapon* W, CEntityAlive* E, IKinematics* V, int boneR, i
 	const bool bx = sim_nanwit_badm(E->XFORM()), br = sim_nanwit_badm(mR), bl = sim_nanwit_badm(mL), bres = sim_nanwit_badm(mRes);
 	const bool bad = bx || br || bl || bres;
 	if (0 == (s_nanwit_total & 511))
+	{
 		Msg("NANWIT alive frame %u placements %u bad_tick %u bad_notick %u dt0_placements %u ik_dt0 %u", Device.dwFrame,
 			s_nanwit_total, s_nanwit_bad_tick, s_nanwit_bad_notick, s_nanwit_dt0_place, g_sim_nanwit_ik_dt0);
+		Msg("NANWIT ik frame %u run_tick %u restore %u offset %u skip_nosave %u skip_diff %u skel_offset %u max_offset %u",
+			Device.dwFrame, g_sim_ik_run_tick, g_sim_ik_restore, g_sim_ik_offset, g_sim_ik_skip_nosave, g_sim_ik_skip_diff,
+			g_sim_ik_skel_offset, g_sim_ik_max_offset);
+	}
 	if (!bad)
 		return;
 	if (g_sim_render_notick)
