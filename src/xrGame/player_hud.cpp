@@ -9976,6 +9976,20 @@ static void vr_vest_draw(IDSGraphManager* DM)
 		}
 		Msg("* [vr28p] frame %u eye %d pouch_px %.2f %.2f hip_px %.2f %.2f sho_px %.2f %.2f pda_px %.2f %.2f", g_vr_track.frame, g_stereo_bench_eye, px[0], py[0], px[1],
 			py[1], px[2], py[2], px[3], py[3]);
+		// where the plate is drawn: its box centre through the transform it was drawn with, in tracking space (0 0 0: not drawn)
+		Fvector pc, pt;
+		pc.set(0.f, 0.f, 0.f);
+		pt.set(0.f, 0.f, 0.f);
+		if (vest)
+		{
+			Fvector bc;
+			Fmatrix inv;
+			V.vest->getVisData().box.getcenter(bc);
+			V.vest_xf.transform_tiny(pc, bc);
+			inv.invert(g_vr_track.track_to_world);
+			inv.transform_tiny(pt, pc);
+		}
+		Msg("* [vr28v] frame %u eye %d plate_track %.4f %.4f %.4f", g_vr_track.frame, g_stereo_bench_eye, pt.x, pt.y, pt.z);
 	}
 }
 
