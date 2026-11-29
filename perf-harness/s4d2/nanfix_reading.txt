@@ -1,0 +1,12 @@
+NANFIX READING
+s4f_on: updates 5447 entity-updates 245070 placements>=318976 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4f_on: ik run_tick 34481 restore 14179 offset 4070 skip_nosave 42 skip_diff 0 skel_offset 1 max_offset 4070
+s4f_bw: updates 5435 entity-updates 244530 placements>=318464 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4f_bw: ik run_tick 34418 restore 16023 offset 0 skip_nosave 49 skip_diff 2176 skel_offset 0 max_offset 0
+s4f_off: updates 5441 entity-updates 244800 placements>=147456 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4f_off: ik run_tick 0 restore 0 offset 0 skip_nosave 0 skip_diff 0 skel_offset 0 max_offset 0
+FALLBACK s4f_on: 42 of 18291 render-only IK calls skipped = 0.2296 % (bound 0.5 %); offset share 22.2514 %
+COMPARISON s4f_bw (bitwise only): 2225 of 18248 render-only IK calls skipped = 12.1931 %
+R1 s4f_on vs s4f_off: update times differ: 5447 and 5441 updates, 6 only in the first (first [179619]), 0 only in the second (first [])
+R1 s4f_bw vs s4f_off (reported): update times differ: 5435 and 5441 updates, 0 only in the first (first []), 6 only in the second (first [179421])
+VERDICT: FAIL R1KEYS
