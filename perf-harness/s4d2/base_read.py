@@ -97,7 +97,7 @@ def read_arm(root, arm):
 
 def compare(a, b):
     r = {"keys": "", "end": 0, "tail": 0, "total": 0, "s": 0, "o": 0, "field": dict((f, 0) for f in OF), "o_ids": set(),
-         "first_o": "", "first_s": "", "rot": 0, "first_rest": ""}
+         "first_o": "", "first_s": "", "rot": 0, "first_rest": "", "sfield": {"hb": 0, "hw": 0, "hs": 0}}
     end = min(max(a["r1"]), max(b["r1"]))
     ta, tb = set(t for t in a["r1"] if t <= end), set(t for t in b["r1"] if t <= end)
     r["end"], r["tail"] = end, max(len(a["r1"]) - len(ta), len(b["r1"]) - len(tb))
@@ -116,8 +116,11 @@ def compare(a, b):
         r["total"] += 1
         if a["s"][k] != b["s"][k]:
             r["s"] += 1
+            sbad = [f for i, f in enumerate(("hb", "hw", "hs")) if a["s"][k][i] != b["s"][k][i]]
+            for f in sbad:
+                r["sfield"][f] += 1
             if not r["first_s"]:
-                r["first_s"] = "t %d id %d" % k
+                r["first_s"] = "t %d id %d fields %s" % (k[0], k[1], "+".join(sbad))
         x, y = a["o"][k], b["o"][k]
         if x != y:
             r["o"] += 1
@@ -149,6 +152,8 @@ def line(name, c):
             name, c["rot"], 100.0 * c["rot"] / c["total"], rest, 100.0 * rest / c["total"], c["first_rest"] or "-"))
     if c["s"]:
         out.append("%s: first start-state difference: %s" % (name, c["first_s"]))
+        out.append("%s: start state by field: bones hb %d, held item hw %d, body shift hs %d" % (
+            name, c["sfield"]["hb"], c["sfield"]["hw"], c["sfield"]["hs"]))
     return out
 
 
@@ -303,6 +308,8 @@ def selftest():
         ("rest_unchanged", 2, G, dict(ents=[[(10, 5, O), (11, 6, O), (12, 7, O[:1] + (50 + u,) + O[2:])] for u in range(100)]), dict(ents=[[(10, 5, O), (11, 6, O[:1] + (70 + u,) + O[2:]), (12, 7, O)] for u in range(100)]), 1, "33.3333 % 33.3333 % 66.6667 %; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class UNCHANGED"),
         ("rest_reduced", 2, G, dict(ents=mut(5, 1, px=9)), dict(ents=mut(6, 1, px=9)), 1, "0.3333 % 0.3333 % 0.6667 %; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class REDUCED"),
         ("rest_keys_unclear", 2, G, dict(G, skip=(50,)), G, 1, "KEYS 0.0000 % KEYS; round 1 (exploratory script) 24.09 % 20.36 % 23.84 %; class UNCLEAR"),
+        ("start_state_fields", 3, G, dict(ents=mut(5, 1, start=99)), G, 1, "PAIR s4b3_a vs s4b3_b: first start-state difference: t 1165 id 11 fields hb"),
+        ("start_state_by_field_line", 3, G, dict(ents=mut(5, 1, start=99)), G, 1, "PAIR s4b3_a vs s4b3_b: start state by field: bones hb 1, held item hw 0, body shift hs 0"),
         ("gap_inside_range", 1, G, dict(G, skip=(50,)), G, 1, "s4b1_a vs s4b1_b KEYS"),
         ("entity_missing", 1, G, G, dict(ents=[es[:2] for es in base]), 1, "s4b1_a vs s4b1_c KEYS"),
         ("nan_event", 1, G, G, dict(G, events=1), 3, "NO VERDICT: NaN in s4b1_c"),

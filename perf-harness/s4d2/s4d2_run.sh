@@ -193,10 +193,10 @@ EXE4_SHA=cfa48efb7513fea11d52d3b1333e6b87f2d27028b9e35769f70c9f3b898b5525      #
 R1WIT="-det_r1"               # nanfix mode: the Rule One witness switch, on all three boots
 EXE5=SimTickNanWit3.exe       # r2 mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit e3e0f103f = EXE4's code + the outputs witness R2e; CI run 46257181283)
 EXE5_SHA=1f0b7073790f8fc654ebe492f2d4630be6f81b5fdb9a5b0d8c8ec74b474fd5fb      # its sha256 (64 hex); checked in r2 mode only
-EXE6=SimTickBase2.exe         # base mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit 57bb78b70 = EXE5's code + det-only seed pins + det clock pin, round 2)
-EXE6_SHA=92f576354c3f331b55a795268dc766e31059ecafdc0c1c7d976a927089b6ca4f      # its sha256 (64 hex); checked in base mode only; CI run 46273125111
-BASE_ROUND=2                  # base mode: the round (1 to 3); names the boots s4b<round>_a, _b, _c
-BASE_EXTRA=""                 # base mode: extra switches of this round, the same on all three boots (rounds 1 and 2: none)
+EXE6=SimTickBase3.exe         # base mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit 468486318 = EXE5's code + det-only seed pins + det clock pin + det serial vision, round 3)
+EXE6_SHA=2b779119e3ec4415b21fcfef4eb54fa392823ceabe08cb9e4b25ca2fa504c0f3      # its sha256 (64 hex); checked in base mode only; CI run 46281149945
+BASE_ROUND=3                  # base mode: the round (1 to 3); names the boots s4b<round>_a, _b, _c
+BASE_EXTRA=""                 # base mode: extra switches of this round, the same on all three boots (rounds 1 to 3: none)
 IKBW="-det_ik_bitwise"        # nanfix mode: the bitwise-only comparison arm (s4f_bw)
 EXE1=SimTick18.exe            # build 1 exe in run/bin (s4d1's SimTick18.exe), 7b1232ffc or 6acb77044
 EXE1_SHA=40d2d37d810bdd9fdf0a19a094dea621a16a2f164fdb1e1b9d1b209d5a6b09d4           # its sha256
@@ -467,6 +467,7 @@ pins_all || bad=1
 box_ok_display_free "$DISP" || refuse "$BOX_WHY"
 dumps_left && refuse "a crash dump is already in $LOGS ($(ls "$LOGS"/*.mdmp 2>/dev/null | head -3 | tr '\n' ' ')): not this run's; not moved"
 SD=$ST/$MODE$FIXN                # this attempt's state folder: out/s4d2_state/<probe|probe_b|probe_fix<n>|series>, new
+[ "$MODE" = base ] && SD=$ST/base_round$BASE_ROUND   # base: one folder per round (round 2's first launch was refused on round 1's folder)
 [ -e "$SD" ] && refuse "$SD exists (the state folder of $MODE$FIXN must be new)"
 if [ "$MODE" = series ]; then TIMEOUT_RUN=$TIMEOUT; else TIMEOUT_RUN=$TIMEOUT_PROBE; fi
 case "$MODE" in
