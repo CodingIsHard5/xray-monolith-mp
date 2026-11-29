@@ -10,7 +10,8 @@ recalculating them (NPC eye position, fire point, hit shapes), and the simulatio
 
 Not known: whether any of that changes what the simulation PRODUCES. This test decides it.
 
-- If the start state differs but the outputs match stock at every update: drawing state only. An observation.
+- If the start state differs but the outputs match stock at every update: no output difference in this window
+  (1 save, 180 s, K 3, these fields). An observation, not a clearance.
 - If the outputs differ: Rule One is broken in gated mode, and every gated result is in question.
 
 ## 2. What is measured
@@ -57,9 +58,12 @@ common update; otherwise KEYS).
 | NO VERDICT (control) | `s4r_off_a` vs `s4r_off_b`: KEYS or any output difference | The stock path does not repeat its own outputs in this harness. Nothing can be said about the lever from this witness. Report with the first difference; find the source of the noise before anything else. |
 | NO VERDICT (NaN) | NaN in any arm | The IK fix is not holding. Report. |
 | RULE_ONE_BROKEN | control clean; `s4r_on_a` vs `s4r_off_a`: KEYS or at least one output difference | Gated mode changes what the simulation produces. To the Overseer with the first difference (time, entity, fields) and the per-field counts. Every gated result is in question; no build; the fix design starts from restoring tick state at tick start. |
-| DRAWING_STATE_ONLY | control clean; outputs equal at every common update | The start-state differences do not reach the outputs in this run. Recorded as an observation with its count. |
+| NO_OUTPUT_DIFFERENCE_IN_WINDOW | control clean; outputs equal at every common update | A null result, so it holds only for this window: 1 save, about 180 s, K 3, the `R2e` fields. It does NOT clear other saves, longer play, combat-heavy scenes, other K, or outputs not listed. The start-state differences are recorded as an observation with their count. |
 
-Reported, not scored: `s4r_on_a` vs `s4r_on_b` (does the lever repeat itself), `s4r_on_b` vs `s4r_off_b`, and the
+RULE_ONE_BROKEN needs no such limit: one output difference with a clean control is enough.
+
+Reported, not scored: `s4r_on_a` vs `s4r_on_b` (lever against lever: a lever run that cannot reproduce its own
+outputs is made visible, with its first difference), `s4r_on_b` vs `s4r_off_b`, and the
 start-state difference count of every pair, the control's included.
 
 ## 5. Predictions (before the boots)
@@ -68,10 +72,10 @@ start-state difference count of every pair, the control's included.
 |---|---|
 | Control: outputs repeat | 75 %. The harness is deterministic for offline counters; online NPC state at this detail has never been compared between two stock runs. |
 | Control: start state (bones) repeats exactly | 60 % |
-| Scored pair, given a clean control | RULE_ONE_BROKEN 80 %, DRAWING_STATE_ONLY 20 %. The code reading found real readers (eye position into shot origin and vision; IK gate on a lagged camera). |
+| Scored pair, given a clean control | RULE_ONE_BROKEN 80 %, NO_OUTPUT_DIFFERENCE_IN_WINDOW 20 %. The code reading found real readers (eye position into shot origin and vision; IK gate on a lagged camera). |
 | First output field to differ, if broken | position or orientation (`hx`) of an NPC in or near combat; before t 30 s: 60 % |
 | Lever repeats itself (`on_a` vs `on_b` outputs equal) | 70 % |
-| Overall | RULE_ONE_BROKEN 58 %, DRAWING_STATE_ONLY 14 %, NO VERDICT 28 % |
+| Overall | RULE_ONE_BROKEN 58 %, NO_OUTPUT_DIFFERENCE_IN_WINDOW 14 %, NO VERDICT 28 % |
 
 A NO VERDICT from the control is not a predictable design fault here: it is the control doing its job, and it is the
 answer to a question nobody has asked yet (does stock repeat itself online). I rate it at 25 %.

@@ -2,7 +2,7 @@
 # Rule One step 2 reader (PREREG-s4d2-r2.md). Reads the four boots of `s4d2_run.sh r2`, ONCE.
 #   python3 -I r2_read.py root=<folder holding det_s4r_off_a, det_s4r_off_b, det_s4r_on_a, det_s4r_on_b> out=<new file>
 #   python3 -I r2_read.py selftest          (fixtures made in a temp folder; no engine, no box use)
-# Exit: 0 DRAWING_STATE_ONLY, 1 RULE_ONE_BROKEN, 3 NO VERDICT (named reason), 2 REFUSED (usage, out exists).
+# Exit: 0 NO_OUTPUT_DIFFERENCE_IN_WINDOW, 1 RULE_ONE_BROKEN, 3 NO VERDICT (named reason), 2 REFUSED (usage, out exists).
 # The output goes to out= in this same call; an existing out file is refused, never overwritten.
 # Engine log lines used (wt-simtick perf/tick-4d-nanwit; CR stripped), all printed at the START of a simulation update:
 #   NANWIT on / R1 on                                                    (exactly one each)
@@ -19,7 +19,7 @@
 #   O differs   any R2e field differs (outputs)
 # Decision (registration section 4):
 #   control  s4r_off_a vs s4r_off_b   KEYS or any O difference  -> NO VERDICT (the stock path does not repeat itself)
-#   scored   s4r_on_a  vs s4r_off_a   KEYS or any O difference  -> RULE_ONE_BROKEN, else DRAWING_STATE_ONLY
+#   scored   s4r_on_a  vs s4r_off_a   KEYS or any O difference  -> RULE_ONE_BROKEN, else NO_OUTPUT_DIFFERENCE_IN_WINDOW
 #   reported s4r_on_a vs s4r_on_b, s4r_on_b vs s4r_off_b
 # NaN in any arm (event line, bad_tick, bad_notick, ik_dt0, an R1 line with nan) -> NO VERDICT (the fix is not holding).
 import os, re, sys, tempfile
@@ -182,7 +182,9 @@ def report(root):
         return head + "VERDICT: RULE_ONE_BROKEN (%s)\n" % ("KEYS" if sco["keys"] else "%d entity-updates with different outputs" % sco["o"]), 1
     if sco["total"] == 0:
         return head + "NO VERDICT: no entity-update to compare\n", 3
-    return head + "VERDICT: DRAWING_STATE_ONLY (outputs equal at every common update; start state differs in %d entity-updates)\n" % sco["s"], 0
+    return head + ("VERDICT: NO_OUTPUT_DIFFERENCE_IN_WINDOW (1 save, about 180 s, K 3, the R2e fields only; start state "
+                   "differs in %d entity-updates). NOT cleared: other saves, longer play, combat-heavy scenes, other K, "
+                   "outputs not in R2e.\n" % sco["s"]), 0
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -224,8 +226,8 @@ def selftest():
 
     G = dict(ents=base)
     cases = [  # name, off_a, off_b, on_a, on_b (None = missing), want rc, want text
-        ("all_equal", G, G, G, G, 0, "VERDICT: DRAWING_STATE_ONLY"),
-        ("lf_endings", dict(G, crlf=False), dict(G, crlf=False), dict(G, crlf=False), dict(G, crlf=False), 0, "DRAWING_STATE_ONLY"),
+        ("all_equal", G, G, G, G, 0, "VERDICT: NO_OUTPUT_DIFFERENCE_IN_WINDOW"),
+        ("lf_endings", dict(G, crlf=False), dict(G, crlf=False), dict(G, crlf=False), dict(G, crlf=False), 0, "NO_OUTPUT_DIFFERENCE_IN_WINDOW"),
         ("start_differs_outputs_same", G, G, dict(ents=mut(5, 1, start=99)), G, 0, "start state differs in 1 entity-updates"),
         ("output_position", G, G, dict(ents=mut(5, 1, px=9)), G, 1, "FIRST output difference: t 1165 id 11 fields px"),
         ("output_health", G, G, dict(ents=mut(50, 0, hp=0x3f000000)), G, 1, "RULE_ONE_BROKEN (1 entity-updates"),
@@ -236,13 +238,13 @@ def selftest():
         ("control_output_differs", G, dict(ents=mut(5, 1, px=9)), G, G, 3, "NO VERDICT: the control fails"),
         ("control_start_differs_only", G, dict(ents=mut(5, 1, start=99)), G, G, 0, "CONTROL s4r_off_a vs s4r_off_b: common range to t 4267 (0 update(s) after it not compared); entity-updates 300; start state differs 1"),
         ("control_keys", G, dict(G, skip=(4,)), G, G, 3, "NO VERDICT: the control fails"),
-        ("on_b_differs_reported_only", G, G, G, dict(ents=mut(5, 1, px=9)), 0, "VERDICT: DRAWING_STATE_ONLY"),
+        ("on_b_differs_reported_only", G, G, G, dict(ents=mut(5, 1, px=9)), 0, "VERDICT: NO_OUTPUT_DIFFERENCE_IN_WINDOW"),
         ("tail_on_longer", dict(ents=base[:94]), dict(ents=base[:94]), G, G, 0, "(6 update(s) after it not compared)"),
         ("tail_at_bound", dict(ents=base[:90]), dict(ents=base[:90]), G, G, 0, "(10 update(s) after it not compared)"),
         ("tail_over_bound", dict(ents=base[:89]), dict(ents=base[:89]), G, G, 1, "RULE_ONE_BROKEN (KEYS)"),
         ("gap_inside_range", G, G, dict(G, skip=(50,)), G, 1, "update times differ inside the common range"),
         ("entity_missing_in_lever_arm", G, G, dict(ents=[es[:2] for es in base]), G, 1, "entity sets differ"),
-        ("diff_in_tail_not_counted", dict(ents=base[:99]), dict(ents=base[:99]), dict(ents=mut(99, 1, px=9)), G, 0, "DRAWING_STATE_ONLY"),
+        ("diff_in_tail_not_counted", dict(ents=base[:99]), dict(ents=base[:99]), dict(ents=mut(99, 1, px=9)), G, 0, "NO_OUTPUT_DIFFERENCE_IN_WINDOW"),
         ("diff_before_tail_counted", dict(ents=base[:99]), dict(ents=base[:99]), dict(ents=mut(98, 1, px=9)), G, 1, "RULE_ONE_BROKEN"),
         ("nan_event", G, G, dict(G, events=1), G, 3, "NO VERDICT: NaN in s4r_on_a"),
         ("nan_r1_line", G, dict(G, nan=1), G, G, 3, "NO VERDICT: NaN in s4r_off_b"),
