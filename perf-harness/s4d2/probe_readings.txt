@@ -1,0 +1,3 @@
+S4D2 PROBE: no readings
+PROBE STOP input: s4p_probe: malformed witness out/det_s4p_probe/synth_s4p_probe.txt line 12566: could not convert string to float: '-nan(ind)'
+S4D2 PROBE: STOP (1 rules)

@@ -14,6 +14,11 @@
 #                                           STOPped on `npc` and/or `attach` alone: s4p_probe again, fallback NPC
 #   s4d2_run.sh probe_fix <n> [--preflight-only]   re-probe n (1-9) after a code or stimulus fix (prereg 2.1)
 #   s4d2_run.sh series  [--preflight-only]  the 16 scored boots (part A, part S)
+#   s4d2_run.sh nanwit  [--preflight-only]  2026-11-29, the NaN diagnosis (PREREG-s4d2-nanwit.md): two boots of the
+#                                           DIAGNOSTIC exe EXE3 (branch perf/tick-4d-nanwit, never a play or series
+#                                           build): s4n_on = the probe's lever + -det_nan_wit, s4n_off = the same
+#                                           switches without -det_synth_k (every frame a tick, the stock path).
+#                                           Read by hand, once: nanwit_read.py. No probe reading is used or written.
 # "<mode> --preflight-only" runs every start check of that mode (box checks, pins, placeholders, folders, readings
 # chain) and exits 0 / 2 before any state folder, queue entry or claim.
 #
@@ -164,6 +169,9 @@ BOXLIB_MARKER=engineperf-box-preflight-v2; BOXLIB_VERSION=2
 # ---- pins (PIN_ME_: before ANY boot, the probe included; prereg 1.2, 1.4 items 3-5) ----
 EXE2=SimTick19.exe            # build 2 exe in run/bin CI run 46116095777 of perf/tick-4d 555771502 (pinned 2026-11-28)
 EXE2_SHA=aa54104afb5734a27f42bce90264b09c2d3b15e9f215edeff90c72c13eba96a8              # its sha256 (64 hex)
+EXE3=SimTickNanWit1.exe       # nanwit mode only: the DIAGNOSTIC exe (perf/tick-4d-nanwit 867b9a801 = 555771502 + the NaN witness; CI run 46239206616)
+EXE3_SHA=3fff0ffa875a6df854ae7a27677f54ddace85679d7f5e6f57fe260d13880bb17      # its sha256 (64 hex); checked in nanwit mode only
+NANWIT="-det_nan_wit"         # nanwit mode: the witness switch, on both boots
 EXE1=SimTick18.exe            # build 1 exe in run/bin (s4d1's SimTick18.exe), 7b1232ffc or 6acb77044
 EXE1_SHA=40d2d37d810bdd9fdf0a19a094dea621a16a2f164fdb1e1b9d1b209d5a6b09d4           # its sha256
 STOCK=Stance14.exe; STOCK_SHA=b4ce9c772ae5fa4bf5ddb955f2dfcb943627d6c2b2e4ce66e21eac1168646cbe      # full sha256 (N2-5). Read 2026-11-27 22:40:
@@ -215,11 +223,11 @@ WATCH_CHK_S=30                   # one watch pass's checks: title 10 + Sober fla
 ENG_GONE_S=60                    # engines_gone: after box_wine_kill (-k 30 + -w 30) the engines of run/prefix must be gone
                                  # within the same 60 s det_run.sh's stop_wine allows (det_run.sh:156)
 
-usage() { echo "usage: $0 --preflight-only | probe|probe_b|series [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
+usage() { echo "usage: $0 --preflight-only | probe|probe_b|series|nanwit [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
 MODE=${1:-}; FIXN=""; PRE=""
 case "$MODE" in
   --preflight-only) [ $# = 1 ] || usage ;;
-  probe|probe_b|series) PRE=${2:-}; [ $# -le 2 ] || usage ;;
+  probe|probe_b|series|nanwit) PRE=${2:-}; [ $# -le 2 ] || usage ;;
   probe_fix) FIXN=${2:-}; PRE=${3:-}; [ $# -ge 2 ] && [ $# -le 3 ] || usage
              case "$FIXN" in [1-9]) ;; *) usage ;; esac ;;
   *) usage ;;
@@ -294,6 +302,9 @@ box_preflight_all shared "$DISP" "$W" >/dev/null; rr=$?; r=$BOX_OUT   # not in $
 for v in EXE2 EXE2_SHA EXE1 EXE1_SHA STIM_SHA STOCK_SHA USERDET_SHA; do
   case "${!v}" in PIN_ME_*) refuse "$v is still the placeholder ${!v}" ;; esac
 done
+if [ "$MODE" = nanwit ]; then
+  case "$EXE3_SHA" in PIN_ME_*) refuse "EXE3_SHA is still the placeholder $EXE3_SHA" ;; esac
+fi
 if [ "$MODE" = series ]; then
   for v in NPC TIMEOUT SCORER_SHA SELFTEST_SHA; do
     case "${!v}" in REG_ME_*) refuse "$v is still the placeholder ${!v} (set at registration)" ;; esac
@@ -337,6 +348,7 @@ pins_all() {   # every pin, by name; 0 = all good
   pin "$PIDLIB" "$PIDLIB_SHA" || f=1
   pin "$NOGUARD" "$NOGUARD_SHA" || f=1
   pin "run/bin/$EXE2" "$EXE2_SHA" || f=1
+  if [ "$MODE" = nanwit ]; then pin "run/bin/$EXE3" "$EXE3_SHA" || f=1; fi
   pin "$STIM" "$STIM_SHA" || f=1
   pin "$USERDET" "$USERDET_SHA" || f=1
   pin "$SAVE_P" "$SAVE_P_SHA" || f=1
@@ -376,6 +388,8 @@ plan() {   # prints the boot list of this mode, one "tag|exe|lever-or-empty" per
     probe)     echo "s4p_probe|$EXE2|$(lever 3 23 $NPC_PROBE)" ;;
     probe_b)   echo "s4p_probe|$EXE2|$(lever 3 23 $NPC_PROBE_B)" ;;
     probe_fix) echo "s4p_probe|$EXE2|$(lever 3 23 "$(prev_npc)")" ;;
+    nanwit)    echo "s4n_on|$EXE3|$(lever 3 23 $NPC_PROBE $NANWIT)"
+               echo "s4n_off|$EXE3|$(lever 3 23 $NPC_PROBE $NANWIT | sed 's/^-det_synth_k 3 //')" ;;
     series)
       echo "s4p_s1|$STOCK|"; echo "s4p_o1|$EXE2|"; echo "s4p_s2|$STOCK|"; echo "s4p_o2|$EXE2|"; echo "s4p_s3|$STOCK|"; echo "s4p_o3|$EXE2|"
       echo "s4p_off2a|$EXE2|$(lever 2 7 $NPC)"
@@ -431,6 +445,12 @@ case "$MODE" in
     _prev=$(chain | tail -1)
     [ -n "$_prev" ] || refuse "no probe reading exists yet"
     [ -n "$_prev" ] && { ends_stop "$_prev" || refuse "$_prev does not end in STOP: there is nothing to fix"; } ;;
+  nanwit)
+    for t in $(plan | cut -d'|' -f1); do
+      for f in out/det_$t $LOGS/synth_$t.txt; do [ -e "$f" ] && refuse "$f exists"; done
+    done
+    [ "$(plan | sed -n 2p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT" ] \
+      || refuse "the s4n_off lever is not the s4n_on lever without -det_synth_k 3" ;;
   series)
     _last=$(chain | tail -1)
     if [ -z "$_last" ]; then refuse "missing file $RD0 (no probe reading, prereg 2.1)"; else
@@ -714,6 +734,11 @@ after() {   # <tag> <lever>: move the witness, check what every boot must leave;
   [ -z "$ITEM_FIRST" ] && ITEM_FIRST=$it
   [ "$it" = "$ITEM_FIRST" ] || { halt fault "$t took '$it', the first boot took '$ITEM_FIRST'"; return 1; }
   [ -z "$lv" ] && return 0
+  if has_seq "$lv" "$NANWIT"; then   # nanwit mode: the witness must have reported itself on, once, in this boot's log
+    [ "$(tr -d '\r' < "$d/xray.log" | grep -acx '.*NANWIT on *')" = 1 ] \
+      || { halt fault "$t: not exactly one 'NANWIT on' line in $d/xray.log"; return 1; }
+  fi
+  case "$lv" in "-det_synth_k "*) ;; *) return 0 ;; esac   # no K lever (s4n_off): the engine writes no synth witness
   w=$d/synth_$t.txt
   [ -s "$w" ] || { halt fault "missing file $w (the witness of lever boot $t)"; return 1; }
   return 0
@@ -975,5 +1000,6 @@ while IFS='|' read -r -u 3 tag exe lv; do
   done
 done 3< "$SD/plan.txt"
 sc=done; stop=""
+[ "$MODE" = nanwit ] && { log "all boots of nanwit done. Next (by hand, once): python3 -I $S4/nanwit_read.py root=out out=$S4/nanwit_reading.txt"; finish; }
 log "all boots of $MODE$FIXN done. Next (by hand, once): $([ "$MODE" = series ] && echo "python3 -I $S4/s4d2_score.py root=out out=$S4/s4d2_score_result.txt" || echo "python3 -I $S4/s4d2_score.py mode=probe root=out out=$RD_NEXT")"
 finish
