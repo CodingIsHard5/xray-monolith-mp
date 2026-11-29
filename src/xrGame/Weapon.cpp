@@ -180,6 +180,94 @@ void CWeapon::Hit(SHit* pHDS)
 	inherited::Hit(pHDS);
 }
 
+// ---- DIAGNOSTIC BRANCH ONLY (perf/tick-4d-nanwit; not on perf/tick-4d, not in any play or series build) ----
+// Test-only NaN witness for the build 2 probe stop of 2026-11-29 (the held weapon's XFORM() was all NaN on 1625
+// frames). Reads only: no bone calculation is started here, nothing is written but this file's counters and the log.
+// On with -det_mode -det_nan_wit. Lines: "NANWIT ..." in the engine log.
+#define SIM_NAN_WIT 1
+#ifdef SIM_NAN_WIT
+#include "../Include/xrRender/KinematicsAnimated.h"
+#include "../Include/xrRender/animation_blend.h"
+u32 g_sim_nanwit_ik_dt0 = 0; // IKLimb.cpp: IK steps taken with Device.fTimeDelta <= 0 while not paused
+static int s_nanwit_on = -1;
+static u32 s_nanwit_total = 0, s_nanwit_bad_tick = 0, s_nanwit_bad_notick = 0, s_nanwit_events = 0;
+static u32 s_nanwit_dt0_place = 0; // placements seen with Device.fTimeDelta <= 0
+// NaN or infinity in the 12 floats of a 4x3 matrix, by bits (_valid() also rejects denormals: not wanted here)
+static bool sim_nanwit_badv(const Fvector& v)
+{
+	const u32* p = reinterpret_cast<const u32*>(&v);
+	return (p[0] & 0x7F800000u) == 0x7F800000u || (p[1] & 0x7F800000u) == 0x7F800000u || (p[2] & 0x7F800000u) == 0x7F800000u;
+}
+static bool sim_nanwit_badm(const Fmatrix& m)
+{
+	return sim_nanwit_badv(m.i) || sim_nanwit_badv(m.j) || sim_nanwit_badv(m.k) || sim_nanwit_badv(m.c);
+}
+static void sim_nanwit_m(LPCSTR tag, const Fmatrix& m)
+{
+	Msg("NANWIT   %s i %g %g %g j %g %g %g k %g %g %g c %g %g %g", tag, m.i.x, m.i.y, m.i.z, m.j.x, m.j.y, m.j.z,
+		m.k.x, m.k.y, m.k.z, m.c.x, m.c.y, m.c.z);
+}
+static void sim_nanwit(CWeapon* W, CEntityAlive* E, IKinematics* V, int boneR, int boneL, const Fmatrix& mR,
+	const Fmatrix& mL, const Fmatrix& mRes)
+{
+	if (s_nanwit_on < 0)
+	{
+		s_nanwit_on = (strstr(Core.Params, "-det_mode") && strstr(Core.Params, "-det_nan_wit")) ? 1 : 0;
+		if (s_nanwit_on)
+			Msg("NANWIT on");
+	}
+	if (!s_nanwit_on)
+		return;
+	++s_nanwit_total;
+	if (Device.fTimeDelta <= 0.f)
+		++s_nanwit_dt0_place;
+	const bool bx = sim_nanwit_badm(E->XFORM()), br = sim_nanwit_badm(mR), bl = sim_nanwit_badm(mL), bres = sim_nanwit_badm(mRes);
+	const bool bad = bx || br || bl || bres;
+	if (0 == (s_nanwit_total & 4095))
+		Msg("NANWIT alive frame %u placements %u bad_tick %u bad_notick %u dt0_placements %u ik_dt0 %u", Device.dwFrame,
+			s_nanwit_total, s_nanwit_bad_tick, s_nanwit_bad_notick, s_nanwit_dt0_place, g_sim_nanwit_ik_dt0);
+	if (!bad)
+		return;
+	if (g_sim_render_notick)
+		++s_nanwit_bad_notick;
+	else
+		++s_nanwit_bad_tick;
+	++s_nanwit_events;
+	if (s_nanwit_events > 8 && 0 != (s_nanwit_events & 255))
+		return;
+	Msg("NANWIT event %u frame %u notick %d tick %u dt %g dwdt %u time %u npc %s weapon %s boneR %d boneL %d bad_xform %d bad_R %d bad_L %d bad_res %d ik_dt0 %u bad_tick %u bad_notick %u",
+		s_nanwit_events, Device.dwFrame, g_sim_render_notick ? 1 : 0, g_sim_view_tick, Device.fTimeDelta,
+		Device.dwTimeDelta, Device.dwTimeGlobal, E->cName().c_str(), W->cName().c_str(), boneR, boneL, bx ? 1 : 0,
+		br ? 1 : 0, bl ? 1 : 0, bres ? 1 : 0, g_sim_nanwit_ik_dt0, s_nanwit_bad_tick, s_nanwit_bad_notick);
+	sim_nanwit_m("xform", E->XFORM());
+	sim_nanwit_m("mR", mR);
+	sim_nanwit_m("mL", mL);
+	const u16 n = V->LL_BoneCount();
+	int first = -1;
+	u32 nbad = 0;
+	for (u16 b = 0; b < n; ++b)
+		if (sim_nanwit_badm(V->LL_GetTransform(b)))
+		{
+			if (first < 0)
+				first = b;
+			++nbad;
+		}
+	Msg("NANWIT   bones %u bad %u first_bad %d (%s) root %u", u32(n), nbad, first,
+		first >= 0 ? V->LL_BoneName_dbg(u16(first)) : "-", u32(V->LL_GetBoneRoot()));
+	if (first >= 0)
+		sim_nanwit_m("first_bad", V->LL_GetTransform(u16(first)));
+	if (IKinematicsAnimated* KA = E->Visual()->dcast_PKinematicsAnimated())
+		for (u32 part = 0; part < 4; ++part)
+		{
+			const u32 cnt = KA->LL_PartBlendsCount(part);
+			for (u32 i = 0; i < cnt && i < 6; ++i)
+				if (CBlend* B = KA->LL_PartBlend(part, i))
+					Msg("NANWIT   blend part %u %u of %u amount %g power %g time %g of %g", part, i, cnt, B->blendAmount,
+						B->blendPower, B->timeCurrent, B->timeTotal);
+		}
+}
+#endif
+
 void CWeapon::UpdateXForm()
 {
 	if (Device.dwFrame == dwXF_Frame)
@@ -258,6 +346,9 @@ void CWeapon::UpdateXForm()
 		mRes.mulA_43(E->XFORM());
 	}
 
+#ifdef SIM_NAN_WIT
+	sim_nanwit(this, E, V, boneR, boneL, mR, mL, mRes);
+#endif
 	UpdatePosition(mRes);
 	// S2 stage 4d-2 S4b: render-only side record of this placement (not taken with sim_tick 0 or mask bit 16 off)
 	// (re-review S2: the copies were taken without the lock; if another thread recalculated the bones between the copy

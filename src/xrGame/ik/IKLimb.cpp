@@ -48,6 +48,7 @@ const IVektor gpos_vector = {1, 0, 0};
 
 //const float		ik_timedelta_eps = EPS;
 
+extern u32 g_sim_nanwit_ik_dt0; // DIAGNOSTIC BRANCH ONLY (NaN witness, Weapon.cpp)
 IC bool null_frame()
 {
 	return !!Device.Paused();
@@ -536,6 +537,7 @@ IC void reset_blend_speed(SCalculateData& cd)
 		return;
 	}
 	VERIFY(Device.fTimeDelta > 0.f);
+	if (Device.fTimeDelta <= 0.f) ++g_sim_nanwit_ik_dt0; // DIAGNOSTIC BRANCH ONLY (NaN witness, Weapon.cpp)
 	cd.state.speed_blend_l = cd.l / Device.fTimeDelta;
 	cd.state.speed_blend_a = cd.a / Device.fTimeDelta;
 }
@@ -909,6 +911,7 @@ void CIKLimb::ToeTimeDiff(Fvector& v, const SCalculateData& cd) const
 		return;
 	}
 	VERIFY(Device.fTimeDelta > 0.f);
+	if (Device.fTimeDelta <= 0.f) ++g_sim_nanwit_ik_dt0; // DIAGNOSTIC BRANCH ONLY (NaN witness, Weapon.cpp)
 	VERIFY(state_valide( sv_state ));
 	Fvector p0, p1, l_toe;
 	m_foot.ToePosition(l_toe);
