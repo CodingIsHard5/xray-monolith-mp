@@ -1,0 +1,55 @@
+EnginePerf, 2026-11-29: Rule One sweep of past results for the render-only-frame IK NaN.
+Done by one read-only Opus sub-worker (24 results classified); I re-checked its main facts myself (marked [checked]).
+
+LIMITS FIRST
+- No registered check ever compared a run WITH render-only frames against stock for NPC state. So "the fixed tick
+  leaves the simulation alone" was never tested for NPCs, and this bug shows it is false for NPC bones and the
+  weapons NPCs hold. What was tested still stands, narrowly (below).
+- A-Life dumps, counters and stream files cannot show this bug: none contains NaN, not even in s4n_on. They record
+  object positions, not bones.
+- Not determined: whether NaN NPCs are drawn, hidden or culled; whether shots from a NaN weapon change A-Life within a
+  run; whether timing changed. One inference, not a fact: IK calls per update in the S2 timing runs (5.48 off, 13.13
+  at 30 Hz) say IK already ran on render-only frames in SimTick14, so the bug was probably live in every gated run.
+
+WHERE THE BUG WAS LIVE (render-only frames present)
+- Lever runs with K 2 or 3: det_s4d_* of build 1 (SimTick18), det_s4p_probe (SimTick19), det_s4n_on. [checked: l1 is
+  k 1, l2a k 2, l3 k 3]
+- Wall-clock gated arms of the timing series: S2 part B t30/50/60, S2-C g30x*, 4a/4b/4c part B n30/n60/p30/p60,
+  4c part C.
+- Every play boot test that reached play: e.g. play_boottest4 "frames 608 ticks 301 n0 307". [checked]
+- NaN text in a witness file: only det_s4n_on and det_s4p_probe. [checked] Build 1's witness has no NPC bone column.
+
+CLASSIFICATION
+- UNAFFECTED: every "switch off equals stock" result (part A of S2, 4a, 4b, 4c, 4d1: no lever, sim_tick 0, bug
+  dormant). wu1-3 (driver refuses unless sim_tick 0). sf1, kj, kw, em1 (not fixed-tick exes). 4a-4c part B and 4c
+  part C (new build against previous build, both arms equally live; call counts of actor and camera only).
+- BUILD 1 (s4d1, 19/19): unaffected for what it gated. Its lever checks are lever against lever (L3 l2a/l2b, SC on/off,
+  L5 K2/K3) or actor-only witness columns; its one lever-against-stock check is L4 at K = 1, where the bug is
+  dormant. [checked in s4d1_score_result.txt] The tripwire could not flag NaN.
+  Untested case: K 2 or 3 against stock. It can be read from files that exist (the counters rule L4 used, on
+  det_s4d_l2a, l2b, l3, l2w against det_s4d_s1, checkpoints 1-3). That is a new check: I will register it before
+  reading, if you want it.
+- WEAKENED: gated-against-stock cost numbers of S2 part B and S2-C E1 (an unmeasured confound; x60 is live and shows
+  +0.1 %, which argues against NaN as the main driver of the E1 rise).
+- Play boot test PASSes: stand as written (boot, ticks, no FATAL, containment). They never looked at NPC bones.
+
+CLAIMS CADEN HAS BEEN GIVEN
+- "sim_tick 0 is the stock engine": stands.
+- "The render side does not change the simulation" (build 1): stands for the actor, bullets and offline counters,
+  which is what was measured. The wider reading, that gated mode leaves the simulation alone, is void for NPC bones
+  and NPC-held weapons.
+- "Fixed tick equals stock in A-Life": shown only at one frame per tick. Weakened until the K 2/3-against-stock read.
+- BUGFIXES.md F5 entry ("player-visible: none known"): outdated; that recalculation path carries the NaN. To correct.
+- Test sheet line "Do their weapons stay in their hands?": under tick on the answer is likely affected. Needs a line.
+
+ON YOUR FALLBACK-RATE RISK (measured, from files that exist)
+- The live skeleton does not interpolate on render-only frames: simulated time stands still there, and build 2 draws
+  the in-between pose from a separate blended array. So the pose handed to the IK is normally the tick's own.
+- Build 2's witness already counts render-only recalculations against the tick's pose (after IK, with the bug live):
+  probe 76375 equal, 3919 different (4.9 %); s4n_on 76026 equal, 4237 different (5.3 %).
+- Those differences include what the dt-0 IK itself changed, so the incoming-pose difference should be lower. But it
+  is at your example bound already, so it is a real risk, not a formality.
+- The fix now counts, separately: IK runs on tick frames, restores, fallbacks with no result held (the first-calc
+  gap), fallbacks because the incoming pose differs, how many skeletons had one, and the most on one skeleton.
+- Registration will predict the rates and set the bound (fallback-differs <= 5 % of render-only IK calls, else the
+  design fails and the next design reuses the tick's IK offsets on the new pose).
