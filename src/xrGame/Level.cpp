@@ -1087,7 +1087,7 @@ static void sim_r1_witness()
 		if (CIKLimbsController* ik = E->character_ik_controller())
 		{
 			const float sh = ik->Shift();
-			eik = (ik->m_sim_r1_t != 0 && ik->m_sim_r1_t - 1 >= prev_t) ? 1 : 0;
+			eik = (ik->SimR1Time() != 0 && ik->SimR1Time() - 1 >= prev_t) ? 1 : 0;
 			nik += eik;
 			es = sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &id, sizeof(id)), &sh, sizeof(sh));
 			hs += es;
