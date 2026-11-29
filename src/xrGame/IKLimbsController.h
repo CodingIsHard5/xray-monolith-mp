@@ -47,6 +47,17 @@ private:
 	u32 m_last_animation_error_time = 0;
 	bool m_animation_error_logged = false;
 
+	// S2 fix 2026-11-29 (sim_ik_guard.h): the bones the newest tick's IK produced, to put back on a render-only frame.
+	// Written only while the fixed tick has run a tick (g_sim_view_tick != 0); render-side storage, never read by the IK.
+	u32 m_sim_ik_epoch = 0, m_sim_ik_tick = 0;
+	u16 m_sim_ik_n = 0;
+	bool m_sim_ik_have = false;
+	u32 m_sim_ik_noffset = 0; // counter only: render-only frames of this skeleton whose incoming pose differed
+	u64 m_sim_ik_hin = 0; // checksum of the pose the tick's IK was handed
+	xr_vector<Fmatrix> m_sim_ik_t, m_sim_ik_r, m_sim_ik_h; // mTransform, mRenderTransform, mTransformHidden after the tick's IK
+	xr_vector<Fmatrix> m_sim_ik_p; // mTransform as handed to the tick's IK (before it)
+
+
 #ifdef	DEBUG
 	LPCSTR			anim_name;
 	LPCSTR			anim_set_name;
