@@ -1019,6 +1019,12 @@ BOOL mt_TaskManager = FALSE;
 //   R1 t <dwTimeGlobal> n <entities> nik <entities with ik 1> nan <entities whose root bone has NaN/inf> hb <bones> hw <held items> hs <IK shifts>
 // and, on every update, one line per entity, so that a difference can be put on an entity and a part:
 //   R1e t <dwTimeGlobal> id <id> ik <-1 no leg IK object, 0, 1> nb <bones> hb <..> hw <..> hs <..>   (hw, hs 0: none)
+// Step 2 (2026-11-29): the simulation's own outputs, one line per entity per update, plain values where possible:
+//   R2e t <dwTimeGlobal> id <id> hx <XFORM checksum> px py pz <position, float bits> hp <health, float bits>
+//       lv <level vertex> gv <game vertex> en <selected enemy id, 65535 none> ni <inventory items> hi <checksum of
+//       their ids> sl <active slot> am <ammo in the active weapon, -1 none>
+// None of these fields is written by drawing code; read at the start of an update they are what the previous update
+// (and the frames after it) left.
 // ik 1: this entity's leg IK was calculated since the previous update's line (in the previous simulation update or a
 // frame drawn after it). The R1 line carries nik, the number of such entities.
 #include "../Include/xrRender/Kinematics.h"
@@ -1027,6 +1033,11 @@ BOOL mt_TaskManager = FALSE;
 #include "Inventory.h"
 #include "PhysicsShellHolder.h"
 #include "IKLimbsController.h"
+#include "ai_object_location.h"
+#include "CustomMonster.h"
+#include "memory_manager.h"
+#include "enemy_manager.h"
+#include "Weapon.h"
 extern int g_sim_r1_on; // IKLimbsController.cpp
 static void sim_r1_witness()
 {
@@ -1091,6 +1102,42 @@ static void sim_r1_witness()
 			nik += eik;
 			es = sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &id, sizeof(id)), &sh, sizeof(sh));
 			hs += es;
+		}
+		{
+			const Fmatrix& X = E->XFORM();
+			const u64 hx = sim_4d_hash(sim_4d_hash_seed, &X, sizeof(Fmatrix));
+			const float hp = E->GetfHealth();
+			u32 bits[4];
+			memcpy(&bits[0], &X.c.x, 4);
+			memcpy(&bits[1], &X.c.y, 4);
+			memcpy(&bits[2], &X.c.z, 4);
+			memcpy(&bits[3], &hp, 4);
+			const u32 lv = G->ai_location().level_vertex_id();
+			const u32 gv = (u32)G->ai_location().game_vertex_id();
+			u32 en = 65535;
+			if (CCustomMonster* M = G->cast_custom_monster())
+				if (const CEntityAlive* se = M->memory().enemy().selected())
+					en = se->ID();
+			u32 ni = 0, sl = 65535;
+			u64 hi = 0;
+			int am = -1;
+			if (CInventoryOwner* IO2 = G->cast_inventory_owner())
+			{
+				CInventory& inv = IO2->inventory();
+				sl = inv.GetActiveSlot();
+				for (PIItem pi : inv.m_all)
+				{
+					const u32 iid = pi->object().ID();
+					hi += sim_4d_hash(sim_4d_hash_seed, &iid, sizeof(iid)); // a sum: the list order does not matter
+					++ni;
+				}
+				if (PIItem act = inv.ActiveItem())
+					if (CWeapon* W = act->object().cast_weapon())
+						am = W->GetAmmoElapsed();
+			}
+			Msg("R2e t %u id %u hx %016llx px %08x py %08x pz %08x hp %08x lv %u gv %u en %u ni %u hi %016llx sl %u am %d",
+				Device.dwTimeGlobal, id, (unsigned long long)hx, bits[0], bits[1], bits[2], bits[3], lv, gv, en, ni,
+				(unsigned long long)hi, sl, am);
 		}
 		if (detail)
 			Msg("R1e t %u id %u ik %d nb %u hb %016llx hw %016llx hs %016llx", Device.dwTimeGlobal, id, eik, (u32)enb,
