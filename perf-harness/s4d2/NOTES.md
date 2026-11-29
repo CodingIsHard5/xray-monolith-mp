@@ -341,3 +341,31 @@ common/box_preflight_selftest.sh ended on an `echo` too (exit 0 on a FAIL; bash 
 - Test expectation changed with the driver unchanged: mutant reflag_ignored now also deletes the new flag check before
   the claim call. That check is a second defence and masked the mutant (first full run of revision 5: 70/71).
 - s4d1/s4d1_run_hold.sh (revision 4) is NOT fixed and keeps these defects; it is frozen as a superseded reference.
+
+## PREREG 6.4.1 checked against s4d2_run.sh 76703a14 (2026-11-29, desk; text only, no code change)
+Each sentence of 6.4.1 with the code that makes it true (line numbers in 76703a14):
+| 6.4.1 statement | code |
+|---|---|
+| parks between boots, series goes on | main loop 942-946: hold_wait returns 0, then gates, boot |
+| flag = any kind of file out/s4d2_state/HOLD | 231 `HOLD=$ST/HOLD`; 786 hold_present (`-e` or `-L`) |
+| read at the top of each slot, after the previous boot is recorded | 942 hold_wait is the first step of the slot loop; after() and inrun_check end the previous pass |
+| read again after all gates; only pre_boot between it and the boot | 943 gates, 944 hold_present -> continue, 945 pre_boot, 946 boot |
+| first slot and a _r1 retry pass the same checks | the retry does `continue` inside the same loop (rc 4 branch) |
+| the first claim is taken before the first check | acquire runs before the main loop (N-7, a known cost) |
+| a boot in progress is never touched | no hold read in inrun_check, watch_boot, boot (722-785) |
+| claim released by id at the park; none held, nothing renewed | 798-809 park_release (`qr release $W "$id"`, verified by token, CLAIM_ID0 emptied); renewals only in gates (667) |
+| logged, not stops, while flagged: play lock, title, Roblox, engine, EXCLUSIVE | hold_wait loop `for c in play_lock title roblox engine exclusive` |
+| a stop while parked checks no prefix, stops no engine | 498 stop_child, PARKED branch |
+| flag gone: waits for title and Roblox, memory included | hold_wait `elif ! box_ok_title` / `elif ! box_ok_roblox`; 810 title_mem_left |
+| new shared claim by the start's steps; refused = parked, retry every 60 s | 842 reclaim_pass (box_preflight_all shared, reclaim_call, want_call); 232 RECLAIM_POLL_S=60 |
+| never resumes unclaimed | hold_wait leaves its loop only at `rp = 0` with CLAIM_ID0 set (reclaim_pass returns 2 without an id) |
+| flag back before the boot returns to the park; a just-granted claim is released | reclaim_pass `hold_present && return 3`; hold_wait "flag set again during the re-claim" -> park_release; 944 |
+| gates run in full after the re-claim; a refusal is a normal stop | 943 `gates ... || finish` |
+| park ends as a box stop at the first 21:00 after it began | 233 HOLD_UNTIL_HHMM=2100; 865 hold_until_epoch; hold_wait `now -ge HOLD_UNTIL` -> halt box |
+| a grant at or after the cap is not used | hold_wait, after the grant: `date -ge HOLD_UNTIL` -> halt box |
+| stops while parked (signal; cap; unverified release; grant without a usable id; timed-out claim that cannot be undone or told) | 551 on_sig (halt box); park_release return 1; reclaim_pass return 2; 831 reclaim_orphan |
+| end line reports holds, seconds parked, refused re-claims | 548, 549 |
+| the log names the tags of each park | hold_wait "parked before $t"; 792 park_end |
+Corrected in the draft: (1) the second check is not the very last step (pre_boot follows it); (2) "a queue head of
+another worker" is not in the logged list, and the park poll does look for engines (it never stops one), so the sentence
+now speaks only of the stop path; (3) the list of stops while parked now names each case the code has.

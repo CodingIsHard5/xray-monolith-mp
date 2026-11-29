@@ -114,7 +114,8 @@ Labels:
   revision 4, plus a 60 s bound on finish()'s own claim-tool calls; nothing about any boot changes (NOTES.md, last
   section). Fixture s4d2_hold_selftest.sh f1f8ee19...: 55/55. OPEN before registration: section 6.4 must gain the hold
   rules (sightings while parked are logged, not stops; the 21:00 cap; release at the park, re-claim at resume, never
-  resume unclaimed), and Security must see this hash. DONE 2026-11-29: section 6.4.1 written; Security request filed
+  resume unclaimed), and Security must see this hash. DONE 2026-11-29: section 6.4.1 written and checked sentence by
+  sentence against s4d2_run.sh 76703a14 (three sentences corrected, no code change; NOTES.md); Security request filed
   for 76703a14 and the hold fixture 12b0f8a4.
 
 ## 0. Limits, first
@@ -718,12 +719,13 @@ same save, and no check here is timed, so a pause between boots changes no boot'
 - **Flag:** the file `out/s4d2_state/HOLD` (any kind of file). Set: `mkdir -p out/s4d2_state && echo "reason" >
   out/s4d2_state/HOLD`. Clear: `rm out/s4d2_state/HOLD`. Only the Overseer or the owner asks for a hold.
 - **Where it is read:** at the top of each slot (after the previous boot is fully recorded, before the gates), and once
-  more as the last step before the boot, after all gates. Also before the first boot and before a `<tag>_r1` retry. A
-  boot in progress is never touched; the flag takes effect after it ends.
+  more after all gates (only `pre_boot`, the re-probe's folder rename and the new-folder checks, comes between that
+  check and the boot). The first slot and a `<tag>_r1` retry go through the same two checks; the first claim of the
+  run is taken before the first check. A boot in progress is never touched; the flag takes effect after it ends.
 - **At the park:** the claim is released by its id. A parked series holds no claim and renews nothing.
-- **While parked, these are logged and are NOT stops:** a protected title, Roblox, the play lock, an engine in the run
-  tree, an EXCLUSIVE claim or a queue head of another worker. The box may be another job's. A stop while parked never
-  looks at or stops engines in run/prefix.
+- **While parked with the flag present, these are logged (once each) and are NOT stops:** the play lock, a protected
+  title, Roblox, an engine in the run tree, an EXCLUSIVE claim. The box may be another job's. A stop while parked does
+  not check run/prefix and stops no engine.
 - **Resume:** when the flag is gone the driver waits, still parked and unclaimed, until the title and Roblox checks
   pass (the library's own 180 s sighting memory included), then takes a NEW shared claim with the start's own steps. A
   refused claim keeps it parked, with a new attempt every 60 s. It never resumes unclaimed. A flag that comes back at any
@@ -731,8 +733,10 @@ same save, and no check here is timed, so a pause between boots changes no boot'
   run in full, and a refusal there is a normal stop (box) by 6.4.
 - **Cap by the clock:** a park ends as a stop (box) at the first 21:00 local time after it began, whatever state it is
   in. A re-claim granted at or after that time is not used.
-- **Stops while parked:** a signal, the 21:00 cap, a release that cannot be confirmed, a claim of ours that cannot be
-  told apart from another's. Each is a stop (box): the series is not resumed, and 6.4's last rule applies unchanged.
+- **Stops while parked**, each a stop (box): a signal; the 21:00 cap; a release at the park that is not verified (the
+  claim is still live, or it cannot be told); a granted re-claim that prints no claim id or an id already released at a
+  park; a claim call that timed out and may have made a claim which cannot be released or cannot be told. The series is
+  not resumed, and 6.4's last rule applies unchanged.
 - **Not changed by a hold:** the order and switches of every boot, the one-retry rule (a hold may come between an early
   exit and its `<tag>_r1`; it is still the one retry), every stop rule of 6.4 for a boot, and scoring once at the end.
 - **Reported in the result:** the number of holds, the seconds parked and the refused re-claims (the driver's end line),
