@@ -1,0 +1,21 @@
+BASELINE READING round 1
+s4b1_a: updates 5444 entity-updates 244935 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b1_b: updates 5440 entity-updates 244755 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b1_c: updates 5432 entity-updates 244395 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+PAIR s4b1_a vs s4b1_b: common range to t 179553 (4 update(s) after it not compared); entity-updates 244755; start state differs 170181 (69.5312 %); OUTPUTS differ 61312 (25.0504 %) on 14 entities
+PAIR s4b1_a vs s4b1_b: outputs by field: hx 55186 px 51830 py 41450 pz 50102 hp 0 lv 27178 gv 9142 en 8277 ni 4438 hi 7873 sl 0 am 0
+PAIR s4b1_a vs s4b1_b: FIRST output difference: t 165 id 28004 fields hx
+PAIR s4b1_a vs s4b1_b: first start-state difference: t 330 id 27871
+FIRST UPDATE s4b1_a vs s4b1_b: t 99: 0 of 45 entities differ in outputs (0 in height only); ids -
+PAIR s4b1_a vs s4b1_c: common range to t 179289 (12 update(s) after it not compared); entity-updates 244395; start state differs 156181 (63.9052 %); OUTPUTS differ 52142 (21.3351 %) on 14 entities
+PAIR s4b1_a vs s4b1_c: outputs by field: hx 47265 px 44465 py 34635 pz 43058 hp 0 lv 25728 gv 4756 en 598 ni 4631 hi 6464 sl 0 am 0
+PAIR s4b1_a vs s4b1_c: FIRST output difference: t 165 id 28004 fields hx
+PAIR s4b1_a vs s4b1_c: first start-state difference: t 3135 id 28170
+FIRST UPDATE s4b1_a vs s4b1_c: t 99: 0 of 45 entities differ in outputs (0 in height only); ids -
+PAIR s4b1_b vs s4b1_c: common range to t 179289 (8 update(s) after it not compared); entity-updates 244395; start state differs 168880 (69.1013 %); OUTPUTS differ 60900 (24.9187 %) on 14 entities
+PAIR s4b1_b vs s4b1_c: outputs by field: hx 54388 px 50961 py 40131 pz 49203 hp 0 lv 29744 gv 8572 en 8023 ni 5749 hi 7392 sl 0 am 0
+PAIR s4b1_b vs s4b1_c: FIRST output difference: t 165 id 28004 fields hx
+PAIR s4b1_b vs s4b1_c: first start-state difference: t 330 id 27871
+FIRST UPDATE s4b1_b vs s4b1_c: t 99: 0 of 45 entities differ in outputs (0 in height only); ids -
+DIVERGENCE (outputs, share of entity-updates per pair): 25.0504 % 21.3351 % 24.9187 %; r2 unpinned stock pair 38.2706 %; class UNCLEAR
+VERDICT: BASELINE_DIFFERS (s4b1_a vs s4b1_b outputs 61312 start state 170181 of 244755; s4b1_a vs s4b1_c outputs 52142 start state 156181 of 244395; s4b1_b vs s4b1_c outputs 60900 start state 168880 of 244395)
