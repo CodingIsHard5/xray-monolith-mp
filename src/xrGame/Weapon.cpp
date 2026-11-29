@@ -223,7 +223,7 @@ static void sim_nanwit(CWeapon* W, CEntityAlive* E, IKinematics* V, int boneR, i
 		++s_nanwit_dt0_place;
 	const bool bx = sim_nanwit_badm(E->XFORM()), br = sim_nanwit_badm(mR), bl = sim_nanwit_badm(mL), bres = sim_nanwit_badm(mRes);
 	const bool bad = bx || br || bl || bres;
-	if (0 == (s_nanwit_total & 4095))
+	if (0 == (s_nanwit_total & 511))
 		Msg("NANWIT alive frame %u placements %u bad_tick %u bad_notick %u dt0_placements %u ik_dt0 %u", Device.dwFrame,
 			s_nanwit_total, s_nanwit_bad_tick, s_nanwit_bad_notick, s_nanwit_dt0_place, g_sim_nanwit_ik_dt0);
 	if (!bad)
