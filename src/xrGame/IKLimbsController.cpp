@@ -17,6 +17,36 @@
 #endif // DEBUG
 
 #include "Actor.h"
+#include "sim_ik_guard.h"
+
+// S2 fix 2026-11-29 (sim_ik_guard.h). Counters only (read by the test-only NaN witness of the diagnostic branch).
+// run_tick: IK steps on frames that ran a tick. On render-only frames: restore, offset, skip_nosave (no IK result of
+// this tick is held for the skeleton), skip_diff (only in the bitwise-only comparison arm). skel_offset: skeletons
+// with at least one offset; max_offset: the most offsets on one skeleton.
+u32 g_sim_ik_run_tick = 0, g_sim_ik_restore = 0, g_sim_ik_offset = 0, g_sim_ik_skip_nosave = 0, g_sim_ik_skip_diff = 0;
+u32 g_sim_ik_skel_offset = 0, g_sim_ik_max_offset = 0;
+static const u16 SIM_IK_MAX_BONES = 64; // a loaded model has at most 64 bones (the visibility mask is 64 bits)
+
+// TEST ONLY comparison arm: -det_mode -det_ik_bitwise (read once)
+static bool sim_ik_bitwise_only()
+{
+	static int v = -1;
+	if (v < 0)
+		v = (strstr(Core.Params, "-det_mode") && strstr(Core.Params, "-det_ik_bitwise")) ? 1 : 0;
+	return v == 1;
+}
+
+// checksum of the pose a bone calculation hands to the IK: every bone instance's own mTransform (not through
+// LL_GetTransform: for a hidden bone that is a shared matrix), and the visibility mask
+static u64 sim_ik_pose_hash(IKinematics* K, u16 n)
+{
+	u64 h = sim_4d_hash_seed;
+	for (u16 b = 0; b < n; ++b)
+		h = sim_4d_hash(h, &K->LL_GetBoneInstance(b).mTransform, sizeof(Fmatrix));
+	const u64 vis = K->LL_GetBonesVisible();
+	return sim_4d_hash(h, &vis, sizeof(vis));
+}
+
 
 CIKLimbsController::CIKLimbsController(): m_object(0), m_legs_blend(0)
 {
@@ -384,6 +414,75 @@ void _stdcall CIKLimbsController::IKVisualCallback(IKinematics* K)
 						    //ik->optimize_frame = Device.dwFrame + Random.randI(8);
 					    }
 
+                        // S2 fix 2026-11-29 (sim_ik_guard.h). With sim_tick 0, g_sim_render_notick is FALSE and
+                        // g_sim_view_tick is 0 for ever: the stock path takes two not-taken tests here and one after
+                        // Calculate(). A render-only frame NEVER reaches the IK below, whatever else holds (a
+                        // render-only frame before the first tick, a skeleton with too many bones: review 2026-11-29).
+                        const bool sim_ik_ro = g_sim_render_notick ? true : false;
+                        const u16 sim_ik_n = (sim_ik_ro || g_sim_view_tick != 0) ? K->LL_BoneCount() : 0;
+                        const bool sim_ik_on = sim_ik_n != 0 && sim_ik_n <= SIM_IK_MAX_BONES;
+                        const u64 sim_ik_hin = sim_ik_on ? sim_ik_pose_hash(K, sim_ik_n) : 0;
+                        if (sim_ik_ro)
+                        {
+                            const bool saved = sim_ik_on && ik->m_sim_ik_have && ik->m_sim_ik_epoch == g_sim_view_epoch &&
+                                ik->m_sim_ik_tick == g_sim_view_tick && ik->m_sim_ik_n == sim_ik_n;
+                            switch (sim_ik_action(true, saved, saved && ik->m_sim_ik_hin == sim_ik_hin, sim_ik_bitwise_only()))
+                            {
+                            case SIM_IK_RESTORE:
+                                for (u16 b = 0; b < sim_ik_n; ++b)
+                                {
+                                    CBoneInstance& bi = K->LL_GetBoneInstance(b);
+                                    bi.mTransform = ik->m_sim_ik_t[b];
+                                    bi.mRenderTransform = ik->m_sim_ik_r[b];
+                                    bi.mTransformHidden = ik->m_sim_ik_h[b];
+                                }
+                                ++g_sim_ik_restore;
+                                break;
+                            case SIM_IK_OFFSET:
+                            {
+                                // what the tick's IK did to each bone (after * inverse(before), model space), applied
+                                // to the pose this calculation handed in. Bones the tick's IK left bitwise alone, hidden
+                                // bones and a degenerate "before" are left as the animation set them.
+                                const u64 vis = K->LL_GetBonesVisible();
+                                for (u16 b = 0; b < sim_ik_n; ++b)
+                                {
+                                    const Fmatrix& before = ik->m_sim_ik_p[b];
+                                    const Fmatrix& after = ik->m_sim_ik_t[b];
+                                    if (!(vis & (u64(1) << b)) || 0 == memcmp(&before, &after, sizeof(Fmatrix)))
+                                        continue;
+                                    Fvector jk;
+                                    jk.crossproduct(before.j, before.k);
+                                    if (!(_abs(before.i.dotproduct(jk)) > EPS))
+                                        continue; // also false for NaN
+                                    CBoneInstance& bi = K->LL_GetBoneInstance(b);
+                                    Fmatrix inv, off, t;
+                                    inv.invert(before);
+                                    off.mul_43(after, inv); // mul_43(X, Y) applies Y first
+                                    t.mul_43(off, bi.mTransform);
+                                    bi.mTransform = t;
+                                    bi.mRenderTransform.mul_43(t, K->LL_GetData(b).m2b_transform); // as SkeletonRigid.cpp
+                                }
+                                ++g_sim_ik_offset;
+                                if (++ik->m_sim_ik_noffset == 1)
+                                    ++g_sim_ik_skel_offset;
+                                if (ik->m_sim_ik_noffset > g_sim_ik_max_offset)
+                                    g_sim_ik_max_offset = ik->m_sim_ik_noffset;
+                                break;
+                            }
+                            default:
+                                if (saved)
+                                    ++g_sim_ik_skip_diff; // the bitwise-only comparison arm
+                                else
+                                    ++g_sim_ik_skip_nosave;
+                                break;
+                            }
+                            return; // a render-only frame: the IK does not run, none of its state is written
+                        }
+                        Fmatrix sim_ik_before[SIM_IK_MAX_BONES]; // the pose handed to this tick's IK
+                        if (sim_ik_on)
+                            for (u16 b = 0; b < sim_ik_n; ++b)
+                                sim_ik_before[b] = K->LL_GetBoneInstance(b).mTransform;
+
                         {
                             PROF_EVENT("IK_UPDATE_CALCULATE");
                             ik->_pose_extrapolation.update(O->XFORM());
@@ -404,6 +503,28 @@ void _stdcall CIKLimbsController::IKVisualCallback(IKinematics* K)
                             }
 
                             ik->Calculate();
+                            if (sim_ik_on && g_sim_view_tick != 0)
+                            {
+                                ++g_sim_ik_run_tick;
+                                // the result of this tick's IK (the last one, if the tick calculates twice)
+                                ik->m_sim_ik_t.resize(sim_ik_n);
+                                ik->m_sim_ik_r.resize(sim_ik_n);
+                                ik->m_sim_ik_h.resize(sim_ik_n);
+                                ik->m_sim_ik_p.resize(sim_ik_n);
+                                for (u16 b = 0; b < sim_ik_n; ++b)
+                                {
+                                    ik->m_sim_ik_t[b] = K->LL_GetBoneInstance(b).mTransform;
+                                    ik->m_sim_ik_r[b] = K->LL_GetBoneInstance(b).mRenderTransform;
+                                    ik->m_sim_ik_h[b] = K->LL_GetBoneInstance(b).mTransformHidden;
+                                    ik->m_sim_ik_p[b] = sim_ik_before[b];
+                                }
+                                ik->m_sim_ik_epoch = g_sim_view_epoch;
+                                ik->m_sim_ik_tick = g_sim_view_tick;
+                                ik->m_sim_ik_n = sim_ik_n;
+                                ik->m_sim_ik_hin = sim_ik_hin;
+                                ik->m_sim_ik_have = true;
+                            }
+
                         }
 					    
 				    }
