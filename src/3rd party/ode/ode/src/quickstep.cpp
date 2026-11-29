@@ -35,7 +35,27 @@
 
 #include <algorithm>
 #include <random>
+#include <string.h>
 static thread_local auto rng = std::mt19937(std::random_device()());
+
+// Seed pin, round 1 (perf-harness/s4d2/PREREG-s4d2-base1.md). TEST ONLY, with -det_mode on the command line:
+// the constraint shuffle below draws from a generator seeded from the size of the problem being solved, so the
+// order does not depend on the run, on the thread, or on the order islands are stepped in. Without -det_mode
+// nothing changes: the generator above, seeded from std::random_device. Off switch: -det_nopin_ode.
+// ODE does not link xrCore, so the command line is read here directly.
+#ifdef _WIN32
+extern "C" __declspec(dllimport) char* __stdcall GetCommandLineA(void);
+static bool det_pin_ode()
+{
+	static const bool v = []() {
+		const char* c = GetCommandLineA();
+		return c && strstr(c, "-det_mode") && !strstr(c, "-det_nopin_ode");
+	}();
+	return v;
+}
+#else
+static bool det_pin_ode() { return false; }
+#endif
 
 
 #define ALLOCA dALLOCA16
@@ -426,6 +446,11 @@ static void SOR_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *
 #endif
 #ifdef RANDOMLY_REORDER_CONSTRAINTS
 		if ((iteration & 3) == 0) {
+			if (det_pin_ode()) {
+				std::mt19937 det_rng(0x12071980u ^ (unsigned(m) * 2654435761u) ^ (unsigned(nb) * 40503u) ^ unsigned(iteration));
+				std::shuffle(order, order + m, det_rng);
+			}
+			else
 			std::shuffle(order, order + m, rng);
 			/*
 			for (i=1; i<m; ++i) {

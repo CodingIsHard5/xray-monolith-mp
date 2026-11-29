@@ -22,11 +22,28 @@
 #include "object_broker.h"
 
 
+// Seed pin, round 1 (perf-harness/s4d2/PREREG-s4d2-base1.md). TEST ONLY: with -det_mode the two generators below
+// get a fixed seed (salt: the object's id / the sound prefix) instead of the CPU clock. Without -det_mode, or
+// with the off switch -det_nopin_snd, the stock clock seed.
+static bool det_pin_snd()
+{
+	static const bool v = xr_det_mode() && !strstr(Core.Params, "-det_nopin_snd");
+	return v;
+}
+
+static u32 det_snd_salt(LPCSTR s)
+{
+	u32 h = 2166136261u;
+	for (; s && *s; ++s)
+		h = (h ^ u8(*s)) * 16777619u;
+	return h;
+}
+
 CSoundPlayer::CSoundPlayer(CObject* object)
 {
 	VERIFY(object);
 	m_object = object;
-	seed(u32(CPU::QPC() & 0xffffffff));
+	seed(det_pin_snd() ? xr_det_seed(0, 0x534e4400u ^ u32(object->ID())) : u32(CPU::QPC() & 0xffffffff));
 	m_sound_prefix = "";
 }
 
@@ -266,7 +283,7 @@ CSoundPlayer::CSoundCollection::CSoundCollection(const CSoundCollectionParams& p
 {
 	m_last_sound_id = u32(-1);
 
-	seed(u32(CPU::QPC() & 0xffffffff));
+	seed(det_pin_snd() ? xr_det_seed(0, det_snd_salt(*params.m_sound_prefix)) : u32(CPU::QPC() & 0xffffffff));
 	m_sounds.clear();
 	for (int j = 0, N = _GetItemCount(*params.m_sound_prefix); j < N; ++j)
 	{

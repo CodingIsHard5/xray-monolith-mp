@@ -41,12 +41,24 @@ struct priority
 		);
 	}
 
+	// Seed pin, round 1 (perf-harness/s4d2/PREREG-s4d2-base1.md). TEST ONLY: stock breaks a priority tie by
+	// object ADDRESS, which differs run to run. With -det_mode the tie is broken by object id instead. Without
+	// -det_mode, or with the off switch -det_nopin_avoid, the stock address order.
+	IC static bool tie(const moving_object* _0, const moving_object* _1)
+	{
+		static const bool pin = xr_det_mode() && !strstr(Core.Params, "-det_nopin_avoid");
+		if (pin && (_0 != _1))
+			return (_0->object().ID() < _1->object().ID());
+
+		return (_0 < _1);
+	}
+
 	IC static bool predicate(const moving_object* _0, const moving_object* _1)
 	{
 		if (standing(_0))
 		{
 			if (standing(_1))
-				return (_0 < _1);
+				return (tie(_0, _1));
 
 			return (false);
 		}
@@ -54,7 +66,7 @@ struct priority
 		if (standing(_1))
 			return (true);
 
-		return (_0 < _1);
+		return (tie(_0, _1));
 	}
 
 	IC static bool predicate2(const moving_objects::COLLISION_TIME& _0, const moving_objects::COLLISION_TIME& _1)
