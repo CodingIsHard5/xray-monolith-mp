@@ -1017,6 +1017,8 @@ BOOL mt_TaskManager = FALSE;
 // simulation is about to see them. A run with render-only frames (-det_synth_k 2..) and a run without must print the
 // same lines, key by key (the key is the simulated time in ms). Reads only; nothing is calculated or written.
 //   R1 t <dwTimeGlobal> n <entities> nan <entities whose root bone has NaN/inf> hb <bones> hw <held items> hs <IK shifts>
+// and, on every 16th update, one line per entity, so that a difference can be put on an entity and a part:
+//   R1e t <dwTimeGlobal> id <id> nb <bones> hb <..> hw <..> hs <..>      (hw, hs 0 when there is no item / no IK)
 #include "../Include/xrRender/Kinematics.h"
 #include "entity_alive.h"
 #include "InventoryOwner.h"
@@ -1034,6 +1036,8 @@ static void sim_r1_witness()
 	}
 	if (!on || !g_pGameLevel)
 		return;
+	static u32 calls = 0;
+	const bool detail = (calls++ % 16) == 0;
 	u64 hb = 0, hw = 0, hs = 0;
 	u32 n = 0, nan = 0;
 	const u32 cnt = Level().Objects.o_count();
@@ -1049,12 +1053,15 @@ static void sim_r1_witness()
 			continue;
 		const u32 id = E->ID();
 		++n;
+		u64 eb = 0, ew = 0, es = 0;
+		u16 enb = 0;
 		{
 			xrCriticalSectionGuard guard(&K->UCalc_Mutex);
-			const u16 nb = K->LL_BoneCount();
+			const u16 nb = enb = K->LL_BoneCount();
 			u64 h = sim_4d_hash(sim_4d_hash_seed, &id, sizeof(id));
 			for (u16 b = 0; b < nb; ++b)
 				h = sim_4d_hash(h, &K->LL_GetBoneInstance(b).mTransform, sizeof(Fmatrix));
+			eb = h;
 			hb += h; // a sum: the order of the object list does not matter
 			if (nb)
 			{
@@ -1067,13 +1074,18 @@ static void sim_r1_witness()
 			if (PIItem it = IO->inventory().ActiveItem())
 			{
 				const u32 iid = it->object().ID();
-				hw += sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &iid, sizeof(iid)), &it->object().XFORM(), sizeof(Fmatrix));
+				ew = sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &iid, sizeof(iid)), &it->object().XFORM(), sizeof(Fmatrix));
+				hw += ew;
 			}
 		if (CIKLimbsController* ik = E->character_ik_controller())
 		{
 			const float sh = ik->Shift();
-			hs += sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &id, sizeof(id)), &sh, sizeof(sh));
+			es = sim_4d_hash(sim_4d_hash(sim_4d_hash_seed, &id, sizeof(id)), &sh, sizeof(sh));
+			hs += es;
 		}
+		if (detail)
+			Msg("R1e t %u id %u nb %u hb %016llx hw %016llx hs %016llx", Device.dwTimeGlobal, id, (u32)enb,
+				(unsigned long long)eb, (unsigned long long)ew, (unsigned long long)es);
 	}
 	Msg("R1 t %u n %u nan %u hb %016llx hw %016llx hs %016llx", Device.dwTimeGlobal, n, nan, (unsigned long long)hb,
 		(unsigned long long)hw, (unsigned long long)hs);
