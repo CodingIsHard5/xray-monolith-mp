@@ -314,7 +314,7 @@ void CDetailManager::UpdateVisibleM()
 			VE.CreateFromMatrix(RDEVICE.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 			const float lim = dm_fade * dm_fade;
 			const Fvector pe = RDEVICE.vCameraPosition;
-			int in_range = 0, by_saved = 0, by_eye = 0, cut = 0, cut_near = 0;
+			int in_range = 0, by_saved = 0, by_eye = 0, cut = 0, cut_near = 0, lost = 0, lost_near = 0;
 			for (u32 mz = 0; mz < dm_cache1_line; mz++)
 				for (u32 mx = 0; mx < dm_cache1_line; mx++)
 				{
@@ -341,14 +341,27 @@ void CDetailManager::UpdateVisibleM()
 							if (d2 < 25.f)
 								++cut_near; // within 5 m
 						}
+						u32 m3 = 0xff; // lost: inside the eye's view but dropped by the camera this pass really uses
+						if (ke && fcvNone == View.testSphere(S.vis.sphere.P, S.vis.sphere.R, m3))
+						{
+							++lost;
+							if (d2 < 25.f)
+								++lost_near;
+						}
 					}
 				}
 			const Fmatrix& PS = RDEVICE.mProject_saved;
 			const Fmatrix& PE = RDEVICE.mProject;
 			// half view angles from the projections: tan = 1 / scale; an off-centre eye adds its shift (_31, _32)
-			Msg("* [vr29g] frame %u eye %d cam %s patches %d saved %d eye_kept %d cut %d cut_near %d saved_tan %.4f %.4f eye_tan_lr %.4f %.4f eye_tan_du %.4f %.4f", RDEVICE.dwFrame,
+			// how far the saved camera is from the eye's: angle between the two view directions, distance between the two places
+			const Fmatrix& MS_ = RDEVICE.mView_saved;
+			const Fmatrix& ME_ = RDEVICE.mView;
+			const float cdot = MS_._13 * ME_._13 + MS_._23 * ME_._23 + MS_._33 * ME_._33;
+			const float off_deg = rad2deg(acosf(_max(-1.f, _min(1.f, cdot))));
+			Msg("* [vr29g] frame %u eye %d cam %s patches %d saved %d eye_kept %d cut %d cut_near %d saved_tan %.4f %.4f eye_tan_lr %.4f %.4f eye_tan_du %.4f %.4f lost %d lost_near %d off_deg %.2f off_m %.3f", RDEVICE.dwFrame,
 				g_stereo_bench_eye, s_vr_grass_eye ? "eye" : "saved", in_range, by_saved, by_eye, cut, cut_near, 1.f / PS._11, 1.f / PS._22,
-				(1.f + PE._31) / PE._11, (1.f - PE._31) / PE._11, (1.f + PE._32) / PE._22, (1.f - PE._32) / PE._22);
+				(1.f + PE._31) / PE._11, (1.f - PE._31) / PE._11, (1.f + PE._32) / PE._22, (1.f - PE._32) / PE._22, lost, lost_near, off_deg,
+				pe.distance_to(RDEVICE.vCameraPosition_saved));
 		}
 	}
 
