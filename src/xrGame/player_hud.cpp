@@ -7224,6 +7224,24 @@ void vr_dbg_base_log(bool flat, u32 frame)
 		frame, cp.x, cp.y, cp.z, cd.x, cd.y, cd.z, bp.x, bp.y, bp.z, ap.x, ap.y, ap.z, t_txt,
 		g_actor->MovingState(), hud_st, motion, n, effs, p2_txt, base_txt, yaw_txt, aim_yaw, aim_pitch, ammo, g_actor->GetfHealth(),
 		g_actor->m_fLookoutFactor, g_actor->CurrentHeight, g_vr_base.cam_point.x, g_vr_base.cam_point.y, g_vr_base.cam_point.z);
+	{ // H3b1 test log (-vr_near_log): how far static geometry is from the camera, along the view and in 8 level directions
+		static const bool s_wall_log = !!strstr(Core.Params, "-vr_near_log");
+		if (s_wall_log)
+		{
+			collide::rq_result R;
+			auto ray = [&](const Fvector& d) -> float {
+				return Level().ObjectSpace.RayPick(cp, d, 30.f, collide::rqtStatic, R, g_actor) ? R.range : -1.f;
+			};
+			float h[8];
+			for (int i = 0; i < 8; ++i)
+			{
+				const float a8 = float(i) * PI_DIV_4;
+				h[i] = ray(Fvector().set(_sin(a8), 0.f, _cos(a8)));
+			}
+			Msg("* [vr29w] frame %u view %.4f level_dirs_from_z_by_45 %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f", frame, ray(cd), h[0], h[1], h[2], h[3], h[4], h[5], h[6],
+				h[7]);
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
