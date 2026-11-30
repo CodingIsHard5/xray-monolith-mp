@@ -30,6 +30,10 @@
 #                                           -det_nan_wit -det_r1: s4r_off_a and s4r_off_b = no -det_synth_k (the
 #                                           stock path, twice: the control), s4r_on_a and s4r_on_b = the probe's
 #                                           lever (3 frames per tick), twice. Read by hand, once: r2_read.py.
+#   s4d2_run.sh routet  [--preflight-only]  2026-11-29, Route T (PREREG-s4d2-routet.md): six boots of the base exe,
+#                                           alternating s4t_s_a, s4t_k_a, s4t_s_b, s4t_k_b, s4t_s_c, s4t_k_c. s4t_s_* = the
+#                                           stock switches of base mode; s4t_k_* = the same plus -det_synth_k 3 (the
+#                                           lever), nothing else. Read once by routet_read.py.
 #   s4d2_run.sh base    [--preflight-only]  2026-11-29, stock baseline, round BASE_ROUND (PREREG-s4d2-base<round>.md):
 #                                           three boots of the DIAGNOSTIC exe EXE6 (EXE5 + det-only pins), all
 #                                           the stock path (no -det_synth_k) with -det_nan_wit -det_r1 and the same
@@ -251,11 +255,11 @@ WATCH_CHK_S=30                   # one watch pass's checks: title 10 + Sober fla
 ENG_GONE_S=60                    # engines_gone: after box_wine_kill (-k 30 + -w 30) the engines of run/prefix must be gone
                                  # within the same 60 s det_run.sh's stop_wine allows (det_run.sh:156)
 
-usage() { echo "usage: $0 --preflight-only | probe|probe_b|series|nanwit|nanfix|r2|base [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
+usage() { echo "usage: $0 --preflight-only | probe|probe_b|series|nanwit|nanfix|r2|base|routet [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
 MODE=${1:-}; FIXN=""; PRE=""
 case "$MODE" in
   --preflight-only) [ $# = 1 ] || usage ;;
-  probe|probe_b|series|nanwit|nanfix|r2|base) PRE=${2:-}; [ $# -le 2 ] || usage ;;
+  probe|probe_b|series|nanwit|nanfix|r2|base|routet) PRE=${2:-}; [ $# -le 2 ] || usage ;;
   probe_fix) FIXN=${2:-}; PRE=${3:-}; [ $# -ge 2 ] && [ $# -le 3 ] || usage
              case "$FIXN" in [1-9]) ;; *) usage ;; esac ;;
   *) usage ;;
@@ -344,6 +348,9 @@ if [ "$MODE" = base ]; then
   case "$BASE_ROUND" in 1|2|3) ;; *) refuse "BASE_ROUND is '$BASE_ROUND', not 1 to 3" ;; esac
   case "$BASE_BOOTS" in "a b c"|"d e f g h i") ;; *) refuse "BASE_BOOTS is '$BASE_BOOTS', not 'a b c' or 'd e f g h i'" ;; esac
 fi
+if [ "$MODE" = routet ]; then
+  case "$EXE6_SHA" in PIN_ME_*) refuse "EXE6_SHA is still the placeholder $EXE6_SHA" ;; esac
+fi
 if [ "$MODE" = series ]; then
   for v in NPC TIMEOUT SCORER_SHA SELFTEST_SHA; do
     case "${!v}" in REG_ME_*) refuse "$v is still the placeholder ${!v} (set at registration)" ;; esac
@@ -390,7 +397,7 @@ pins_all() {   # every pin, by name; 0 = all good
   if [ "$MODE" = nanwit ]; then pin "run/bin/$EXE3" "$EXE3_SHA" || f=1; fi
   if [ "$MODE" = nanfix ]; then pin "run/bin/$EXE4" "$EXE4_SHA" || f=1; fi
   if [ "$MODE" = r2 ]; then pin "run/bin/$EXE5" "$EXE5_SHA" || f=1; fi
-  if [ "$MODE" = base ]; then pin "run/bin/$EXE6" "$EXE6_SHA" || f=1; fi
+  if [ "$MODE" = base ] || [ "$MODE" = routet ]; then pin "run/bin/$EXE6" "$EXE6_SHA" || f=1; fi
   pin "$STIM" "$STIM_SHA" || f=1
   pin "$USERDET" "$USERDET_SHA" || f=1
   pin "$SAVE_P" "$SAVE_P_SHA" || f=1
@@ -439,6 +446,10 @@ plan() {   # prints the boot list of this mode, one "tag|exe|lever-or-empty" per
                echo "s4r_off_b|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT | sed 's/^-det_synth_k 3 //')"
                echo "s4r_on_a|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT)"
                echo "s4r_on_b|$EXE5|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT)" ;;
+    routet)    for x in a b c; do
+                 echo "s4t_s_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA | sed 's/^-det_synth_k 3 //')"
+                 echo "s4t_k_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA)"
+               done ;;
     base)      for x in $BASE_BOOTS; do
                  echo "s4b${BASE_ROUND}_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA | sed 's/^-det_synth_k 3 //')"
                done ;;
@@ -522,6 +533,19 @@ case "$MODE" in
     case " $(plan | sed -n 1p | cut -d'|' -f3) " in *" -det_synth_k "*) refuse "a baseline boot carries the lever (-det_synth_k)" ;; esac
     [ "$(plan | sed -n 1p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT $R1WIT${BASE_EXTRA:+ $BASE_EXTRA}" ] \
       || refuse "the baseline switches are not the r2 stock switches plus BASE_EXTRA" ;;
+  routet)
+    for t in $(plan | cut -d'|' -f1); do
+      for f in out/det_$t $LOGS/synth_$t.txt; do [ -e "$f" ] && refuse "$f exists"; done
+    done
+    [ "$(plan | cut -d'|' -f1 | tr '\n' ' ')" = "s4t_s_a s4t_k_a s4t_s_b s4t_k_b s4t_s_c s4t_k_c " ] || refuse "routet does not plan its six boots in the registered order"
+    [ "$(plan | cut -d'|' -f2 | sort -u)" = "$EXE6" ] || refuse "a routet boot does not use $EXE6"
+    [ "$(plan | sed -n '1p;3p;5p' | cut -d'|' -f3 | sort -u | wc -l)" = 1 ] || refuse "the three stock boots differ in switches"
+    [ "$(plan | sed -n '2p;4p;6p' | cut -d'|' -f3 | sort -u | wc -l)" = 1 ] || refuse "the three lever boots differ in switches"
+    case " $(plan | sed -n 1p | cut -d'|' -f3) " in *" -det_synth_k "*) refuse "a stock boot carries the lever (-det_synth_k)" ;; esac
+    [ "-det_synth_k 3 $(plan | sed -n 1p | cut -d'|' -f3)" = "$(plan | sed -n 2p | cut -d'|' -f3)" ] \
+      || refuse "the lever boots are not the stock boots plus -det_synth_k 3"
+    [ "$(plan | sed -n 1p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT $R1WIT${BASE_EXTRA:+ $BASE_EXTRA}" ] \
+      || refuse "the stock boots do not carry the stock switches of the spread set" ;;
   r2)
     for t in $(plan | cut -d'|' -f1); do
       for f in out/det_$t $LOGS/synth_$t.txt; do [ -e "$f" ] && refuse "$f exists"; done
@@ -1088,6 +1112,7 @@ done 3< "$SD/plan.txt"
 sc=done; stop=""
 [ "$MODE" = base ] && [ "$BASE_BOOTS" != "a b c" ] && { log "all boots of the stock spread set (round $BASE_ROUND exe, boots $BASE_BOOTS) done. Next (by hand, once): python3 -I $S4/spread_read.py root=out hashes=out/base3_xraylog_sha256_before_zstd.txt out=$S4/spread_reading.txt"; finish; }
 [ "$MODE" = base ] && { log "all boots of base round $BASE_ROUND done. Next (by hand, once): python3 -I $S4/base_read.py root=out round=$BASE_ROUND out=$S4/base${BASE_ROUND}_reading.txt"; finish; }
+[ "$MODE" = routet ] && { log "all boots of Route T done. Next (by hand, once): python3 -I $S4/routet_read.py root=out hashes=out/base3_xraylog_sha256_before_zstd.txt,out/spread_xraylog_sha256_before_zstd.txt out=$S4/routet_reading.txt"; finish; }
 [ "$MODE" = r2 ] && { log "all boots of r2 done. Next (by hand, once): python3 -I $S4/r2_read.py root=out out=$S4/r2_reading.txt"; finish; }
 [ "$MODE" = nanfix ] && { log "all boots of nanfix done. Next (by hand, once): python3 -I $S4/nanfix_read2.py root=out out=<new file>"; finish; }
 [ "$MODE" = nanwit ] && { log "all boots of nanwit done. Next (by hand, once): python3 -I $S4/nanwit_read.py root=out out=$S4/nanwit_reading.txt"; finish; }
