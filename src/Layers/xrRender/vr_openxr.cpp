@@ -1145,6 +1145,7 @@ namespace
 			d = d || vr.frames_run == vr.dump_at[i];
 		return d;
 	}
+	static float s_hsnap_p33 = 1.f, s_hsnap_p43 = 0.f; // the eye's projection when the "before" copy was taken
 	void vr_hud_snap(int which)
 	{
 		if (!g_vr_hud_depth || g_stereo_bench_eye < 0 || which < 0 || which > 1 || !vr_dump_frame() || RImplementation.o.dx10_msaa)
@@ -1181,6 +1182,11 @@ namespace
 		{
 			HW.pContext->CopyResource(s_hsnap[which], zr);
 			s_hsnap_mark[which] = mark;
+			if (which == 0)
+			{
+				s_hsnap_p33 = RDEVICE.mProject._33;
+				s_hsnap_p43 = RDEVICE.mProject._43;
+			}
 		}
 		zr->Release();
 	}
@@ -1210,6 +1216,13 @@ namespace
 			HW.pContext->Unmap(s_hsnap[0], 0);
 			Msg("! [vr3] mask: Map failed");
 			return;
+		}
+		{ // H3b1 G4: the world's depth at the picture's centre, before the hand layer
+			const u32 cz = ((const u32*)((const u8*)m0.pData + (size_t)(d.Height / 2) * m0.RowPitch))[d.Width / 2] & 0xFFFFFFu;
+			const float z = float(cz) / 16777215.f;
+			const float den = z - s_hsnap_p33;
+			Msg("* [vr29c] frame %u eye %d centre_depth %.7f dist %.4f near %.4f", vr.frames_run, eye, z, _abs(den) > 1e-9f ? s_hsnap_p43 / den : -1.f,
+				_abs(s_hsnap_p33) > 1e-9f ? -s_hsnap_p43 / s_hsnap_p33 : -1.f);
 		}
 		u32 n = 0, x0 = d.Width, y0 = d.Height, x1 = 0, y1 = 0;
 		string_path name, path;
