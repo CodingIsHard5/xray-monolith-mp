@@ -10,6 +10,7 @@
 // images back on stereo frames 200 and 300 and writes them to the logs folder.
 // The loader is bound at run time (LoadLibrary), so the engine build needs only the OpenXR headers.
 #ifdef USE_DX11
+extern ENGINE_API int g_stereo_bench_eye; // the eye being drawn (-1: none, or a mono twin)
 
 #define XR_USE_PLATFORM_WIN32
 #define XR_USE_GRAPHICS_API_D3D11
@@ -1130,12 +1131,136 @@ namespace
 	// TAA, ...) never writes depth, so the mask is the gun's own silhouette. Depth target: HW.pBaseZB, the one
 	// phase_scene_begin() binds for the HUD pass without MSAA (with MSAA it is rt_MSAADepth: not supported here).
 	// It is only cleared in phase_scene_prepare(), i.e. at the start of the next eye, so it is intact in vr_eye_done().
+	// H3b1 (Amendment 45, item 3): with the hand layer in the world's depth (g_vr_hud_depth) the depth range no longer
+	// marks it. On a dump frame the depth buffer is copied just before and just after the hand layer is drawn
+	// (vr_hud_depth_snap, called by r_dsgraph_render_hud); the mask is every pixel whose depth that pass changed.
+	ID3D11Texture2D* s_hsnap[2] = {nullptr, nullptr};
+	u32 s_hsnap_mark[2] = {0, 0}; // frames_run * 2 + eye + 1 of each copy
+	bool vr_dump_frame()
+	{
+		if (!vr.dump)
+			return false;
+		bool d = vr.frames_run == 200 || vr.frames_run == 300;
+		for (int i = 0; i < vr.dump_at_n; ++i)
+			d = d || vr.frames_run == vr.dump_at[i];
+		return d;
+	}
+	void vr_hud_snap(int which)
+	{
+		if (!g_vr_hud_depth || g_stereo_bench_eye < 0 || which < 0 || which > 1 || !vr_dump_frame() || RImplementation.o.dx10_msaa)
+			return;
+		const u32 mark = vr.frames_run * 2 + u32(g_stereo_bench_eye) + 1;
+		if (which == 0 && s_hsnap_mark[0] == mark)
+			return; // "before" is the first hand pass of this eye; "after" is the last
+		ID3D11Resource* zr = nullptr;
+		HW.pBaseZB->GetResource(&zr);
+		if (!zr)
+			return;
+		D3D11_TEXTURE2D_DESC d;
+		((ID3D11Texture2D*)zr)->GetDesc(&d);
+		if (s_hsnap[which])
+		{
+			D3D11_TEXTURE2D_DESC o;
+			s_hsnap[which]->GetDesc(&o);
+			if (o.Width != d.Width || o.Height != d.Height || o.Format != d.Format)
+			{
+				s_hsnap[which]->Release();
+				s_hsnap[which] = nullptr;
+			}
+		}
+		if (!s_hsnap[which] && d.SampleDesc.Count == 1)
+		{
+			d.Usage = D3D11_USAGE_STAGING;
+			d.BindFlags = 0;
+			d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+			d.MiscFlags = 0;
+			if (FAILED(HW.pDevice->CreateTexture2D(&d, nullptr, &s_hsnap[which])))
+				s_hsnap[which] = nullptr;
+		}
+		if (s_hsnap[which])
+		{
+			HW.pContext->CopyResource(s_hsnap[which], zr);
+			s_hsnap_mark[which] = mark;
+		}
+		zr->Release();
+	}
+	void vr_dump_hud_mask_snap(int eye)
+	{
+		const u32 mark = vr.frames_run * 2 + u32(eye) + 1;
+		if (!s_hsnap[0] || !s_hsnap[1] || s_hsnap_mark[0] != mark || s_hsnap_mark[1] != mark)
+		{
+			Msg("! [vr3] mask: no depth copies around the hand layer for frame %u eye %d; no mask written", vr.frames_run, eye);
+			return;
+		}
+		D3D11_TEXTURE2D_DESC d;
+		s_hsnap[0]->GetDesc(&d);
+		if (d.Format != DXGI_FORMAT_D24_UNORM_S8_UINT && d.Format != DXGI_FORMAT_R24G8_TYPELESS)
+		{
+			Msg("! [vr3] mask: depth format %d is not D24S8; no mask written", (int)d.Format);
+			return;
+		}
+		D3D11_MAPPED_SUBRESOURCE m0, m1;
+		if (FAILED(HW.pContext->Map(s_hsnap[0], 0, D3D11_MAP_READ, 0, &m0)))
+		{
+			Msg("! [vr3] mask: Map failed");
+			return;
+		}
+		if (FAILED(HW.pContext->Map(s_hsnap[1], 0, D3D11_MAP_READ, 0, &m1)))
+		{
+			HW.pContext->Unmap(s_hsnap[0], 0);
+			Msg("! [vr3] mask: Map failed");
+			return;
+		}
+		u32 n = 0, x0 = d.Width, y0 = d.Height, x1 = 0, y1 = 0;
+		string_path name, path;
+		xr_sprintf(name, "vr_eye%d_%u_hudmask.raw", eye, vr.frames_run);
+		FS.update_path(path, "$logs$", name);
+		FILE* f = fopen(path, "wb");
+		if (f)
+			fprintf(f, "GVRIMG1 %u %u %d\n", d.Width, d.Height, (int)DXGI_FORMAT_R8G8B8A8_UNORM);
+		else
+			Msg("! [vr3] mask: cannot open %s", path);
+		xr_vector<u32> row(d.Width);
+		for (u32 y = 0; y < d.Height; ++y)
+		{
+			const u32* a = (const u32*)((const u8*)m0.pData + (size_t)y * m0.RowPitch);
+			const u32* b = (const u32*)((const u8*)m1.pData + (size_t)y * m1.RowPitch);
+			for (u32 x = 0; x < d.Width; ++x)
+			{
+				const bool hud = (b[x] & 0xFFFFFFu) < (a[x] & 0xFFFFFFu); // the hand pass drew nearer than what was there
+				row[x] = hud ? 0xFFFFFFFFu : 0xFF000000u;
+				if (hud)
+				{
+					++n;
+					x0 = _min(x0, x);
+					y0 = _min(y0, y);
+					x1 = _max(x1, x);
+					y1 = _max(y1, y);
+				}
+			}
+			if (f)
+				fwrite(row.data(), 4, d.Width, f);
+		}
+		if (f)
+			fclose(f);
+		HW.pContext->Unmap(s_hsnap[1], 0);
+		HW.pContext->Unmap(s_hsnap[0], 0);
+		if (n == 0)
+			x0 = y0 = 0;
+		Msg("* [vr3] frame %u eye %d hud_mask pixels %u bbox %u %u %u %u file %s (hand layer in the world's depth: pixels the hand pass changed)", vr.frames_run, eye, n,
+			x0, y0, x1, y1, name);
+	}
 	void vr_dump_hud_mask(int eye)
 	{
 		static bool s_format_logged = false;
 		if (RImplementation.o.dx10_msaa)
 		{
 			Msg("! [vr3] mask: MSAA is on, the HUD depth is in rt_MSAADepth; no mask written");
+			return;
+		}
+		if (g_vr_hud_depth)
+		{
+			vr_dump_hud_mask_snap(eye);
 			return;
 		}
 		ID3D11Resource* zr = nullptr;
@@ -1300,10 +1425,7 @@ namespace
 			{
 				HW.pContext->CopyResource(E.tex[idx], bb);
 				bb->Release();
-				bool dump_now = vr.frames_run == 200 || vr.frames_run == 300;
-				for (int i = 0; i < vr.dump_at_n; ++i)
-					dump_now = dump_now || vr.frames_run == vr.dump_at[i];
-				if (vr.dump && dump_now)
+				if (vr_dump_frame())
 				{
 					vr_dump_image(e, E.tex[idx]);
 					vr_dump_hud_mask(e);
@@ -1333,6 +1455,13 @@ namespace
 // Called once per engine frame from dxRenderDeviceRender::End(), on the thread that owns the D3D11 context.
 // Ends the OpenXR frame the level render loop opened; if none was opened (menus, loading), submits an empty frame
 // so the session keeps running.
+// H3b1: called by CDSGraphManager::r_dsgraph_render_hud before (0) and after (1) the hand layer is drawn
+void vr_hud_depth_snap(int which)
+{
+	if (vr_ready())
+		vr_hud_snap(which);
+}
+
 void vr_openxr_frame()
 {
 	if (!vr_ready())

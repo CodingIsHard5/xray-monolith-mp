@@ -255,6 +255,10 @@ void CDSGraphManager::r_dsgraph_render_hud()
 	PROF_EVENT("r_dsgraph_render_hud");
 	CHudInitializer initializer(true);
 
+#if defined(USE_DX11)
+	extern void vr_hud_depth_snap(int which); // GammaVR H3b1: depth copies around the hand layer on a dump frame (the mask)
+	vr_hud_depth_snap(0);
+#endif
 	// Rendering
 	RImplementation.rmNear();
 	r_dsgraph_render_graph_sorted(RGraph.mapHUD);
@@ -266,6 +270,9 @@ void CDSGraphManager::r_dsgraph_render_hud()
 		r_dsgraph_render_graph_sorted(RGraph.mapCamAttached);
 	}
 	RImplementation.rmNormal();
+#if defined(USE_DX11)
+	vr_hud_depth_snap(1);
+#endif
 
 #if defined(USE_DX11) //  Redotix99: for 3D Shader Based Scopes 		
 	if (scope_3D_fake_enabled)
