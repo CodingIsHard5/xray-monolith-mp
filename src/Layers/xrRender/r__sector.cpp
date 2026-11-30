@@ -9,6 +9,7 @@
 #include "fbasicvisual.h"
 #include "../../xrEngine/IGame_Persistent.h"
 #include "dxRenderDeviceRender.h"
+#include "../../xrEngine/vr_hooks.h"
 
 void CPortal::Setup(Fvector* V, int vcnt, CSector* face, CSector* back)
 {
@@ -176,6 +177,18 @@ void CSector::traverse(CFrustum &&F, CDSGraphManager& DM)
 		CSector* pSector = nullptr;
 
 		// Select sector (allow intersecting portals to be finely classified)
+		{ // GammaVR H3b1, report-only: would the VR eye's own position decide this portal's side differently?
+			extern ENGINE_API int g_stereo_bench_eye;
+			if (g_stereo_bench_eye >= 0)
+			{
+				const Fvector& ep = Device.vCameraPosition;
+				const bool a = PORTAL->S.P.distance_to(cam_pos) < PORTAL->S.R && PORTAL->distance(cam_pos) <= test_sphere_r;
+				const bool b = PORTAL->S.P.distance_to(ep) < PORTAL->S.R && PORTAL->distance(ep) <= test_sphere_r;
+				InterlockedIncrement(&g_vr_saved_cam.portal_tests);
+				if (a != b)
+					InterlockedIncrement(&g_vr_saved_cam.portal_diff);
+			}
+		}
 		if (PORTAL->S.P.distance_to(cam_pos) < PORTAL->S.R && PORTAL->distance(cam_pos) <= test_sphere_r)//bDualRender
 			pSector = PORTAL->getSector(this);
 		else

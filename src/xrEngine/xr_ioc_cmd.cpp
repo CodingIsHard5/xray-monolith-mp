@@ -1119,6 +1119,10 @@ ENGINE_API bool (*g_vr_begin_frame)(vr_eye_view* views, vr_frame_info* info) = n
 ENGINE_API bool (*g_vr_get_grip)(vr_grip_info* out) = nullptr;
 ENGINE_API bool (*g_vr_get_input)(vr_input_info* out) = nullptr;
 ENGINE_API vr_track_state g_vr_track; // zero-initialised: inactive
+// H3b1 report-only readings (Amendment 45, item 1): the two other users of the frame's saved flat camera
+ENGINE_API vr_saved_cam_report g_vr_saved_cam; // zero-initialised
+ENGINE_API bool g_vr_hud_depth = false; // H3b1: true while a VR eye is drawn with the hand layer in the world's depth (it is hidden behind geometry)
+ENGINE_API float g_vr_near = 0.05f; // H3b1: console setting vr_near, metres, the world's near distance while a VR eye is drawn (the game's own is 0.2)
 ENGINE_API float g_vr_gun_tilt = 0.f; // H1: console setting vr_gun_tilt, degrees, positive = muzzle up
 ENGINE_API float g_vr_pda_tilt = 0.f; // H2: console setting vr_pda_tilt, degrees, the held PDA tipped about the hand's side axis
 ENGINE_API vr_base_state g_vr_base; // zero-initialised: not valid, yaw not set

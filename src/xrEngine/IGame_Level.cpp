@@ -354,6 +354,7 @@ void IGame_Level::OnRender()
 						Msg("* [vr3] frame %u grip_rt hand ? valid 0 pos 0 0 0 quat 0 0 0 1", vr_info.frame);
 				}
 			}
+			const float vr_near0 = Device.ViewportNear; // H3b1: restored after the eyes
 			for (int eye = 0; eye < 2; ++eye)
 			{
 				const int mono_eye = vr_frame ? g_vr_mono_eye : -1;
@@ -387,6 +388,32 @@ void IGame_Level::OnRender()
 					}
 					Device.mProjectHud._31 = Device.mProject._31;
 					Device.mProjectHud._32 = Device.mProject._32;
+					// H3b1 (Amendment 45, item 2): the world's near distance. The game's 0.2 m cuts away a wall the head
+					// comes close to; in VR it is vr_near (0.05). The far distance stays. -vr_near_old keeps 0.2.
+					static const bool s_near_old = !!strstr(Core.Params, "-vr_near_old");
+					Fmatrix& P = Device.mProject;
+					const float n0 = -P._43 / P._33, zf = n0 * P._33 / (P._33 - 1.f);
+					if (!s_near_old && g_vr_near > 0.f && zf > g_vr_near)
+					{
+						P._33 = zf / (zf - g_vr_near);
+						P._43 = -g_vr_near * P._33;
+						Device.ViewportNear = g_vr_near; // what the shaders and the culling read as the near distance
+					}
+					// H3b1 (Amendment 45, item 3, part 1): the hand layer (hands, gun, held things) is drawn in the world's
+					// depth, so world geometry nearer to the eye hides it. Before, it had its own near distance and the first
+					// 2 percent of the depth range (CRender::rmNear), always in front. It is placed in the world already (m3),
+					// so it takes the eye's whole projection. -vr_hud_depth_old keeps the old layer.
+					static const bool s_hud_depth_old = !!strstr(Core.Params, "-vr_hud_depth_old");
+					g_vr_hud_depth = vr_m3() && !s_hud_depth_old;
+					if (g_vr_hud_depth)
+					{
+						Device.mProjectHud._33 = P._33;
+						Device.mProjectHud._43 = P._43;
+					}
+					static const bool s_near_log = !!strstr(Core.Params, "-vr_near_log");
+					if (s_near_log)
+						Msg("* [vr29n] frame %u eye %d near %.4f far %.2f game_near %.4f hud_depth %d hud_near %.4f", vr_info.frame, eye, -P._43 / P._33, zf, vr_near0,
+							g_vr_hud_depth ? 1 : 0, -Device.mProjectHud._43 / Device.mProjectHud._33);
 				}
 				else
 				{
@@ -428,6 +455,11 @@ void IGame_Level::OnRender()
 				Device.mFullTransformCamAttached.mul(Device.mProjectCamAttached, Device.mView);
 				Device.mFullTransform3DIcons.mul(Device.mProject3DIcons, Device.mView);
 				D3DXMatrixInverse((D3DXMATRIX*)&Device.mInvFullTransform, 0, (D3DXMATRIX*)&Device.mFullTransform);
+				if (vr_frame)
+				{
+					g_vr_saved_cam.eye_full[eye] = Device.mFullTransform;
+					g_vr_saved_cam.eye_valid = true;
+				}
 				Device.m_pRender->SetCacheXform(Device.mView, Device.mProject);
 				{
 					PROF_EVENT("stereo eye: Calculate");
@@ -450,6 +482,17 @@ void IGame_Level::OnRender()
 			}
 			g_stereo_bench_eye = -1;
 			g_vr_track.active = false;
+			if (vr_frame)
+			{ // H3b1 report-only line, one per VR frame (-vr_grass_log)
+				static const bool s_rep = !!strstr(Core.Params, "-vr_grass_log");
+				if (s_rep)
+				{
+					vr_saved_cam_report& R = g_vr_saved_cam;
+					Msg("* [vr29s] frame %u portal_tests %ld portal_diff %ld pre_far %ld pre_cut %ld pre_cut_eye %ld", vr_info.frame,
+						InterlockedExchange(&R.portal_tests, 0), InterlockedExchange(&R.portal_diff, 0), InterlockedExchange(&R.pre_far, 0),
+						InterlockedExchange(&R.pre_cut, 0), InterlockedExchange(&R.pre_cut_eye, 0));
+				}
+			}
 			// restore the centre camera for everything drawn after the scene (UI, debug)
 			{
 				Device.vCameraPosition = pos0;
@@ -464,6 +507,8 @@ void IGame_Level::OnRender()
 				Device.m_pRender->SetCacheXform_prev(Device.mView_prev, Device.mProject_prev);
 				Device.mProject = proj0;
 				Device.mProjectHud = projHud0;
+				Device.ViewportNear = vr_near0;
+				g_vr_hud_depth = false;
 				Device.mFullTransform.mul(Device.mProject, Device.mView);
 				Device.mFullTransformHud.mul(Device.mProjectHud, Device.mView);
 				Device.mFullTransformCamAttached.mul(Device.mProjectCamAttached, Device.mView);

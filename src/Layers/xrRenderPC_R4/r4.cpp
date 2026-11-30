@@ -880,7 +880,8 @@ void CRender::add_Occluder(Fbox2& bb_screenspace)
 void CRender::rmNear()
 {
 	IRender_Target* T = getTarget();
-	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0, 0.02f};
+	// GammaVR H3b1: in a VR eye pass the hand layer shares the world's depth (IGame_Level.cpp sets g_vr_hud_depth)
+	D3D_VIEWPORT VP = {0, 0, (float)T->get_width(), (float)T->get_height(), 0, g_vr_hud_depth ? 1.f : 0.02f};
 
 	HW.pContext->RSSetViewports(1, &VP);
 	//CHK_DX				(HW.pDevice->SetViewport(&VP));

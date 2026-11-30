@@ -162,6 +162,21 @@ extern ENGINE_API vr_track_state g_vr_track;
 // H1 (Amendment 42): the gun follows the controller's AIM pose; this turns it about the hand's own side axis on top of
 // that (degrees, -90..90, positive = muzzle up). Console setting vr_gun_tilt, kept in the user's settings.
 extern ENGINE_API float g_vr_gun_tilt;
+// H3b1 report-only: what the sector walk and the threaded pre-pass decide with the saved flat camera against a VR eye's.
+// Counters since the last [vr29s] line; the eye transforms are those of the last VR frame drawn.
+struct vr_saved_cam_report
+{
+	volatile long portal_tests; // sector walk, during VR eye passes: portal side decisions made
+	volatile long portal_diff;  // ... of them, decisions that the eye's own position would have made differently
+	volatile long pre_far;      // pre-pass: objects beyond 250 m tested against the saved view
+	volatile long pre_cut;      // ... cut by the saved view
+	volatile long pre_cut_eye;  // ... cut by the saved view but inside an eye's view of the last VR frame
+	Fmatrix eye_full[2];
+	bool eye_valid;
+};
+extern ENGINE_API vr_saved_cam_report g_vr_saved_cam;
+extern ENGINE_API float g_vr_near;
+extern ENGINE_API bool g_vr_hud_depth;
 extern ENGINE_API float g_vr_pda_tilt; // H2 (Amendment 43, item 6)
 
 // -vr_nogun: the weapon HUD model (with the arms) is not drawn in VR frames

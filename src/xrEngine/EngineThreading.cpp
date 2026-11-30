@@ -9,6 +9,7 @@
 #include "Render.h"
 #include "Irenderable.h"
 #include "../../Include/xrRender/Kinematics.h"
+#include "vr_hooks.h"
 
 BOOL mt_Scheduler = TRUE;
 BOOL mt_SchedulerRT = FALSE;
@@ -82,6 +83,25 @@ void XRay::Engine::CalculateBonesThread()
 				continue;
 
             float distSq = Device.vCameraPosition_saved.distance_to_sqr(spatial->spatial.sphere.P);
+			{ // GammaVR H3b1, report-only: objects beyond 250 m that the saved flat view cuts but a VR eye saw last frame
+				if (g_vr_saved_cam.eye_valid && distSq > 62500.f)
+				{
+					InterlockedIncrement(&g_vr_saved_cam.pre_far);
+					if (!ViewBase.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R))
+					{
+						InterlockedIncrement(&g_vr_saved_cam.pre_cut);
+						CFrustum E;
+						bool in_eye = false;
+						for (int e = 0; e < 2 && !in_eye; ++e)
+						{
+							E.CreateFromMatrix(g_vr_saved_cam.eye_full[e], FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
+							in_eye = !!E.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R);
+						}
+						if (in_eye)
+							InterlockedIncrement(&g_vr_saved_cam.pre_cut_eye);
+					}
+				}
+			}
 			if (!ViewBase.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R))
 			{
 				if (distSq > 62500.f)//250 m

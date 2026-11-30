@@ -2732,6 +2732,7 @@ void CCC_RegisterCommands()
 		CMD1(CCC_VrStandCalibrate, "vr_stand_calibrate"); // GammaVR milestone 7b
 		// GammaVR H1 (Amendment 42): gun tilt (degrees, positive = muzzle up) and the holster places (side,down,forward)
 		CMD4(CCC_Float, "vr_gun_tilt", &g_vr_gun_tilt, -90.f, 90.f);
+		CMD4(CCC_Float, "vr_near", &g_vr_near, 0.01f, 0.5f); // H3b1 (Amendment 45, item 2)
 		CMD4(CCC_Vector3, "vr_holster_hip", &g_vr_hol_hip, Fvector().set(-1.f, -1.f, -1.f), Fvector().set(1.f, 2.f, 1.f));
 		CMD4(CCC_Vector3, "vr_holster_shoulder", &g_vr_hol_sho, Fvector().set(-1.f, -1.f, -1.f), Fvector().set(1.f, 2.f, 1.f));
 		// GammaVR H2 (Amendment 43): see player_hud.cpp

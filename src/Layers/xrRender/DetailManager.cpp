@@ -292,12 +292,65 @@ void CDetailManager::Unload()
 extern ECORE_API float r_ssaDISCARD;
 extern float ps_r__ssaDISCARD_exp;
 extern float ps_r__ssaDISCARD_fade_k;
+// GammaVR H3b1 (Amendment 45, item 1): while a VR eye is drawn the grass is cut with that eye's own camera. The saved
+// camera is the flat one of the frame's start (device.cpp on_idle); its view is narrower than a headset eye's, so grass
+// the eye can see (most of all near and low) was dropped. -vr_grass_old keeps the saved camera.
+static bool s_vr_grass_eye = false; // set by MT_CALC under its guard for the calculation it starts
+
 void CDetailManager::UpdateVisibleM()
 {
-	Fvector EYE = RDEVICE.vCameraPosition_saved;
+	Fvector EYE = s_vr_grass_eye ? RDEVICE.vCameraPosition : RDEVICE.vCameraPosition_saved;
 
 	CFrustum View;
-	View.CreateFromMatrix(RDEVICE.mFullTransform_saved, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+	View.CreateFromMatrix(s_vr_grass_eye ? RDEVICE.mFullTransform : RDEVICE.mFullTransform_saved, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+
+	{ // test log (-vr_grass_log): one line per eye pass, what each camera keeps (patch level, before occlusion)
+		extern ENGINE_API int g_stereo_bench_eye;
+		static const bool s_log = !!strstr(Core.Params, "-vr_grass_log");
+		if (s_log && g_stereo_bench_eye >= 0)
+		{
+			CFrustum VS, VE;
+			VS.CreateFromMatrix(RDEVICE.mFullTransform_saved, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+			VE.CreateFromMatrix(RDEVICE.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
+			const float lim = dm_fade * dm_fade;
+			const Fvector pe = RDEVICE.vCameraPosition;
+			int in_range = 0, by_saved = 0, by_eye = 0, cut = 0, cut_near = 0;
+			for (u32 mz = 0; mz < dm_cache1_line; mz++)
+				for (u32 mx = 0; mx < dm_cache1_line; mx++)
+				{
+					CacheSlot1& MS = cache_level1[mz][mx];
+					if (MS.empty)
+						continue;
+					for (u32 i = 0; i < dm_cache1_count * dm_cache1_count; i++)
+					{
+						Slot& S = **MS.slots[i];
+						if (S.empty)
+							continue;
+						const float d2 = pe.distance_to_sqr(S.vis.sphere.P);
+						if (d2 > lim)
+							continue;
+						++in_range;
+						u32 m1 = 0xff, m2 = 0xff;
+						const bool ks = fcvNone != VS.testSphere(S.vis.sphere.P, S.vis.sphere.R, m1);
+						const bool ke = fcvNone != VE.testSphere(S.vis.sphere.P, S.vis.sphere.R, m2);
+						by_saved += ks ? 1 : 0;
+						by_eye += ke ? 1 : 0;
+						if (ke && !ks)
+						{
+							++cut;
+							if (d2 < 25.f)
+								++cut_near; // within 5 m
+						}
+					}
+				}
+			const Fmatrix& PS = RDEVICE.mProject_saved;
+			const Fmatrix& PE = RDEVICE.mProject;
+			// half view angles from the projections: tan = 1 / scale; an off-centre eye adds its shift (_31, _32)
+			Msg("* [vr29g] frame %u eye %d cam %s patches %d saved %d eye_kept %d cut %d cut_near %d saved_tan %.4f %.4f eye_tan_lr %.4f %.4f eye_tan_du %.4f %.4f", RDEVICE.dwFrame,
+				g_stereo_bench_eye, s_vr_grass_eye ? "eye" : "saved", in_range, by_saved, by_eye, cut, cut_near, 1.f / PS._11, 1.f / PS._22,
+				(1.f + PE._31) / PE._11, (1.f - PE._31) / PE._11, (1.f + PE._32) / PE._22, (1.f - PE._32) / PE._22);
+		}
+	}
 
 	CFrustum View_old;
 	Fmatrix Viewm_old = RDEVICE.mFullTransform;
@@ -534,11 +587,22 @@ void __stdcall CDetailManager::MT_CALC()
 	// calculation (without this the second eye had no grass or ground details).
 	extern ENGINE_API int g_stereo_bench_eye;
 	const bool second_eye = g_stereo_bench_eye == 1;
-	const u32 calc_mark = current_frame | (g_stereo_bench_eye == 1 ? 0x80000000u : 0u);
+	// H3b1: with the eye camera every eye pass needs its own calculation, the first eye too (the worker's calculation of
+	// this frame, if it ran, used the saved flat camera)
+	static const bool s_grass_old = !!strstr(Core.Params, "-vr_grass_old");
+	const bool eye_cam = g_stereo_bench_eye >= 0 && !s_grass_old;
+	const u32 calc_mark = current_frame | (g_stereo_bench_eye == 1 ? 0x80000000u : 0u) | (eye_cam && g_stereo_bench_eye == 0 ? 0x40000000u : 0u);
 
-	if (frame_calc != calc_mark && ((frame_rendered + 1) == current_frame || second_eye))
+	if (frame_calc != calc_mark && ((frame_rendered + 1) == current_frame || second_eye || eye_cam))
 	{
-		Fvector EYE = RDEVICE.vCameraPosition_saved;
+		if (eye_cam && frame_calc == current_frame)
+		{ // the worker already filled the visible lists for this frame with the saved camera and nothing drew them: empty them
+			for (u32 i = 0; i < 3; ++i)
+				for (auto& v : m_visibles[i])
+					v.clear_not_free();
+		}
+		s_vr_grass_eye = eye_cam;
+		Fvector EYE = eye_cam ? RDEVICE.vCameraPosition : RDEVICE.vCameraPosition_saved;
 
 		int s_x = iFloor(EYE.x / dm_slot_size + .5f);
 		int s_z = iFloor(EYE.z / dm_slot_size + .5f);
