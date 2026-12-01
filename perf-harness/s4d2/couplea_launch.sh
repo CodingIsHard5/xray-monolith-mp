@@ -21,9 +21,9 @@ while :; do
 done
 echo "gates clear $(date)"
 want=$(/usr/bin/grep -v '^#' "$PIN" | awk 'NF{print $1}' | sort)
-have=$(sha256sum $H/s4d2_run.sh $H/couple_read.py $H/PREREG-s4d2-couplea.md $H/base_read.py run/bin/SimTickBase3.exe | awk '{print $1}' | sort)
+have=$(sha256sum $H/s4d2_run.sh $H/couple_read.py $H/PREREG-s4d2-couplea.md $H/base_read.py $H/routet_read.py run/bin/SimTickBase3.exe | awk '{print $1}' | sort)
 [ -n "$want" ] && [ "$want" = "$have" ] || { echo "REFUSED: hashes differ from Security pin"; echo "$have"; exit 4; }
-echo "pin hashes match (5 files)"
+echo "pin hashes match (6 files)"
 free=$(df -BG --output=avail / | tail -1 | tr -dc 0-9); [ "$free" -ge 46 ] || { echo "REFUSED: disk $free G"; exit 4; }
 BENCH_DISPLAY=:141 bash $H/s4d2_run.sh couplea --preflight-only || { echo "REFUSED: preflight rc=$?"; exit 4; }
 # 2026-12-01 (note-engineperf-couplea-selftest.txt): job control on, so the driver does not start with SIGINT ignored.
