@@ -465,6 +465,7 @@
     </ClCompile>
     <ClCompile Include="clsid.cpp" />
     <ClCompile Include="coop_av_report.cpp" />
+    <ClCompile Include="coop_svprof.cpp" />
     <ClCompile Include="coop_pool.cpp">
       <!-- §6c: no precompiled header. This module depends on no engine header, which is what lets
            dev/harness/pool_control compile THE REAL FILE rather than a copy. Under /Yu, MSVC

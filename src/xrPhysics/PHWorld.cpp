@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen: -coop_svprof phase timers (measure only)
 
 #include "PHWorld.h"
 #include "tri-colliderknoopc/dTriList.h"
@@ -291,6 +292,7 @@ void CPHWorld::OnFrame()
 	//DBG_DrawStatBeforeFrameStep();
 #endif
 	Device().StatPhysics()->Physics.Begin();
+	COOP_SVPROF(csp_physics);
 	FrameStep(Device().fTimeDelta);
 	Device().StatPhysics()->Physics.End();
 #ifdef DEBUG

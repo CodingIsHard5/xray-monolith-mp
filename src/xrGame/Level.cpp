@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen: -coop_svprof phase timers (measure only)
 #include "xrEngine/FDemoRecord.h"
 #include "xrEngine/FDemoPlay.h"
 #include "xrEngine/Environment.h"
@@ -1576,7 +1577,10 @@ void CLevel::OnFrame()
 	else
 	{
 		Device.Statistic->netClient1.Begin();
-		ClientReceive();
+		{
+			COOP_SVPROF(csp_cl_receive);
+			ClientReceive();
+		}
 		Device.Statistic->netClient1.End();
 	}
 
@@ -1588,7 +1592,10 @@ void CLevel::OnFrame()
 	// or without -coop_server_tick). Lets gamedata drive real decision sites through the mp_api.
 	coop_server_decision_tick();
 
-	ProcessGameEvents();
+	{
+		COOP_SVPROF(csp_game_events);
+		ProcessGameEvents();
+	}
 #ifdef SPAWN_ANTIFREEZE
 	{
 		bool queueEmpty = false;
@@ -1714,7 +1721,10 @@ void CLevel::OnFrame()
 	g_pGamePersistent->Environment().SetGameTime(GetEnvironmentGameDayTimeSec(),
 	                                             game->GetEnvironmentGameTimeFactor());
 	// dedicated too: level scripts ARE the A-Life logic this server runs
-	ai().script_engine().script_process(ScriptEngine::eScriptProcessorLevel)->update();
+	{
+		COOP_SVPROF(csp_script_level);
+		ai().script_engine().script_process(ScriptEngine::eScriptProcessorLevel)->update();
+	}
 	m_ph_commander->update();
 	m_ph_commander_scripts->update();
 	Device.Statistic->TEST0.Begin();

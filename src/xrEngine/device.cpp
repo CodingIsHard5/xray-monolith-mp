@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen: -coop_svprof phase timers (measure only)
 #include "../xrCDB/frustum.h"
 #include "xr_ioconsole.h"
 #include "xr_input.h"
@@ -221,6 +222,7 @@ void mt_Thread(void* ptr)
 		// we has granted permission to execute
 		mt_Thread_marker = device.dwFrame;
 		STOP_PROFILE;
+		const u64 coop_svprof_t0 = (g_coop_svprof > 0) ? CPU::QPC() : 0; // mt_cycle: up to Synchronization
 
 		START_PROFILE("Process seqParallel");
 		for (u32 pit = 0; pit < device.seqParallel.size(); pit++)
@@ -252,6 +254,8 @@ void mt_Thread(void* ptr)
 			}
 		}
 
+		if (coop_svprof_t0)
+			coop_svprof_add(csp_mt_cycle, CPU::QPC() - coop_svprof_t0);
 		START_PROFILE("Synchronization");
 		// now we give control to device - signals that we are ended our work
 		device.mt_csEnter.Leave();
@@ -437,6 +441,8 @@ void CRenderDevice::on_idle()
 
 	PROF_FRAME("X-RAY Primary thread");
 	PROF_EVENT();
+	coop_svprof_set_game_thread();
+	COOP_SVPROF(csp_frame);
 
 #ifdef DEDICATED_SERVER
     u32 FrameStartTime = TimerGlobal.GetElapsed_ms();
@@ -463,7 +469,10 @@ void CRenderDevice::on_idle()
 		g_SASH.StartBenchmark();
 	}
 
-	FrameMove();
+	{
+		COOP_SVPROF(csp_framemove);
+		FrameMove();
+	}
 
 	// Precache
 	if (dwPrecacheFrame)
@@ -592,7 +601,10 @@ void CRenderDevice::on_idle()
 	// Capture startup point
 	// Release end point - allow thread to wait for startup point
 	START_PROFILE("Suspend threads");
-	mt_csEnter.Enter();
+	{
+		COOP_SVPROF(csp_wait_mt);
+		mt_csEnter.Enter();
+	}
 	g_coop_mt_window = 0;   // after Enter(): the secondary thread has finished its cycle
 	mt_csLeave.Leave();
 	STOP_PROFILE;
@@ -601,6 +613,7 @@ void CRenderDevice::on_idle()
 	if (dwFrame != mt_Thread_marker)
 	{
 		PROF_EVENT("Execute second thread");
+		COOP_SVPROF(csp_seqpar_main);
 		for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
 			Device.seqParallel[pit]();
 		Device.seqParallel.clear_not_free();
@@ -617,7 +630,10 @@ void CRenderDevice::on_idle()
     u32 FrameTime = (FrameEndTime - FrameStartTime);
     u32 DSUpdateDelta = 1000 / g_svDedicateServerUpdateReate;
     if (FrameTime < DSUpdateDelta)
+    {
+        COOP_SVPROF(csp_ds_sleep);
         Sleep(DSUpdateDelta - FrameTime);
+    }
 
     // the render-side flush points are gated off on the server, so flush the
     // in-memory log on a timer or crashes/hangs leave a 0-byte log behind

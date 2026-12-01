@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen: -coop_svprof phase timers (measure only)
 #include "gamepersistent.h"
 #include "../xrEngine/fmesh.h"
 #include "../xrEngine/xr_ioconsole.h"
@@ -752,7 +753,10 @@ void CGamePersistent::OnFrame()
 	__super::OnFrame();
 
 	if (!Device.Paused())
+	{
+		COOP_SVPROF(csp_scheduler);
 		Engine.Sheduler.Update();
+	}
 
 	// update weathers ambient
 	if (!Device.Paused())

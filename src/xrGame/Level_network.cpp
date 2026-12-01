@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen: -coop_svprof phase timers (measure only)
 #include "Level.h"
 #include "Level_Bullet_Manager.h"
 #include "xrserver.h"
@@ -375,6 +376,7 @@ void CLevel::net_Update()
 	if (Server && OnServer() && !coop_thin_client)
 	{
 		Device.Statistic->netServer.Begin();
+		coop_svprof_report(int(Server->GetClientsCount()), int(Server->GetEntitiesNum()), Server->GetLastUpdatesSize());
 		Server->Update();
 		Device.Statistic->netServer.End();
 	}
@@ -384,6 +386,7 @@ struct _NetworkProcessor : public pureFrame
 {
 	virtual void _BCL OnFrame()
 	{
+		COOP_SVPROF(csp_net_update);
 		if (g_pGameLevel && !Device.Paused()) g_pGameLevel->net_Update();
 	}
 } NET_processor;

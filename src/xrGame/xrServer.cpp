@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "pch_script.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen: -coop_svprof phase timers (measure only)
 #include "xrServer.h"
 #include "game_sv_single.h"   // MP fork (§9.1): coop_request_checkpoint
 #include "mp_coop_chat.h"     // MP fork (§13.4): COOP_CHAT_REQUEST_KIND
@@ -305,6 +306,7 @@ void xrServer::Update()
 	if (Level().IsDemoPlayStarted() || Level().IsDemoPlayFinished())
 		return; //diabling server when demo is playing
 
+	COOP_SVPROF(csp_sv_update);
 	NET_Packet Packet;
 #ifdef DEBUG
 	VERIFY(verify_entities());
@@ -312,7 +314,10 @@ void xrServer::Update()
 	ProceedDelayedPackets();
 	// game update
 	game->ProcessDelayedEvent();
-	game->Update();
+	{
+		COOP_SVPROF(csp_sv_game);
+		game->Update();
+	}
 
 	// spawn queue
 	u32 svT = Device.TimerAsync();
@@ -344,7 +349,10 @@ void xrServer::Update()
 	//-----------------------------------------------------
 
 	PerformCheckClientsForMaxPing();
-	Flush_Clients_Buffers();
+	{
+		COOP_SVPROF(csp_sv_flush);
+		Flush_Clients_Buffers();
+	}
 
 	if (0 == (Device.dwFrame % 100)) //once per 100 frames
 	{
@@ -888,7 +896,10 @@ void xrServer::SendUpdatesToAll()
 	//sending game_update 
 	fastdelegate::FastDelegate1<IClient*, void> sendtofd;
 	sendtofd.bind(this, &xrServer::SendGameUpdateTo);
-	ForEachClientDoSender(sendtofd);
+	{
+		COOP_SVPROF(csp_sv_sendgame);
+		ForEachClientDoSender(sendtofd);
+	}
 
 	if ((Device.dwTimeGlobal - m_last_update_time) >= u32(1000 / psNET_ServerUpdate))
 	{
@@ -914,8 +925,14 @@ void xrServer::SendUpdatesToAll()
 				bool first = true;
 				for (xrClientData* CL : m_coop_update_targets)
 				{
-					MakeUpdatePackets(CL);              // build THIS client's filtered stream
-					SendUpdatePacketsTo(CL->ID, first);  // send only to it; demo-save the pass once (first only)
+					{
+						COOP_SVPROF(csp_sv_make);
+						MakeUpdatePackets(CL);              // build THIS client's filtered stream
+					}
+					{
+						COOP_SVPROF(csp_sv_sendupd);
+						SendUpdatePacketsTo(CL->ID, first);  // send only to it; demo-save the pass once (first only)
+					}
 					total_sent += m_last_updates_size;
 					first = false;
 				}
@@ -927,8 +944,14 @@ void xrServer::SendUpdatesToAll()
 		}
 		if (!per_client_sent)
 		{
-			MakeUpdatePackets();
-			SendUpdatePacketsToAll();
+			{
+				COOP_SVPROF(csp_sv_make);
+				MakeUpdatePackets();
+			}
+			{
+				COOP_SVPROF(csp_sv_sendupd);
+				SendUpdatePacketsToAll();
+			}
 		}
 
 		// §3 bandwidth quantification (-coop_npcdiag): the co-op server dense-streams the whole online
@@ -975,6 +998,7 @@ void xrServer::SendUpdatesToAll()
 	if (coop_cull_on() && (Device.dwTimeGlobal - m_coop_rel_last) >= 500)
 	{
 		m_coop_rel_last = Device.dwTimeGlobal;
+		COOP_SVPROF(csp_sv_relevance);
 		coop_relevance_diag();
 	}
 

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen: -coop_svprof phase timers (measure only)
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -193,7 +194,10 @@ void IGame_Level::OnFrame()
 
 	// Update all objects
 	VERIFY(bReady);
-	Objects.Update(false);
+	{
+		COOP_SVPROF(csp_objects);
+		Objects.Update(false);
+	}
 	g_hud->OnFrame();
 
 	// Ambience
