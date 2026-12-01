@@ -34,6 +34,10 @@
 #                                           alternating s4t_s_a, s4t_k_a, s4t_s_b, s4t_k_b, s4t_s_c, s4t_k_c. s4t_s_* = the
 #                                           stock switches of base mode; s4t_k_* = the same plus -det_synth_k 3 (the
 #                                           lever), nothing else. Read once by routet_read.py.
+#   s4d2_run.sh couplea [--preflight-only]  2026-12-01, coupling test stage A (PREREG-s4d2-couplea.md): nine stock
+#                                           boots of the base exe, s4c_a ... s4c_i: the stock switches of Route T plus
+#                                           COUPLE_OFF (-det_nopin_clock -det_nopin_vis), no lever. Read once by
+#                                           couple_read.py.
 #   s4d2_run.sh base    [--preflight-only]  2026-11-29, stock baseline, round BASE_ROUND (PREREG-s4d2-base<round>.md):
 #                                           three boots of the DIAGNOSTIC exe EXE6 (EXE5 + det-only pins), all
 #                                           the stock path (no -det_synth_k) with -det_nan_wit -det_r1 and the same
@@ -203,6 +207,7 @@ BASE_ROUND=3                  # base mode: the round (1 to 3); names the boots s
 BASE_EXTRA=""                 # base mode: extra switches of this round, the same on all three boots (rounds 1 to 3: none)
 BASE_BOOTS="d e f g h i"      # base mode: the boot letters of this run (rounds 1 to 3 ran "a b c"). 2026-11-29 stock spread set
                               # (PREREG-s4d2-spread.md): six more stock boots of the round 3 exe, s4b3_d ... s4b3_i
+COUPLE_OFF="-det_nopin_clock -det_nopin_vis"   # couplea mode: the clock and vision pins off, on all nine boots
 IKBW="-det_ik_bitwise"        # nanfix mode: the bitwise-only comparison arm (s4f_bw)
 EXE1=SimTick18.exe            # build 1 exe in run/bin (s4d1's SimTick18.exe), 7b1232ffc or 6acb77044
 EXE1_SHA=40d2d37d810bdd9fdf0a19a094dea621a16a2f164fdb1e1b9d1b209d5a6b09d4           # its sha256
@@ -255,11 +260,11 @@ WATCH_CHK_S=30                   # one watch pass's checks: title 10 + Sober fla
 ENG_GONE_S=60                    # engines_gone: after box_wine_kill (-k 30 + -w 30) the engines of run/prefix must be gone
                                  # within the same 60 s det_run.sh's stop_wine allows (det_run.sh:156)
 
-usage() { echo "usage: $0 --preflight-only | probe|probe_b|series|nanwit|nanfix|r2|base|routet [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
+usage() { echo "usage: $0 --preflight-only | probe|probe_b|series|nanwit|nanfix|r2|base|routet|couplea [--preflight-only] | probe_fix <1-9> [--preflight-only]"; exit 2; }
 MODE=${1:-}; FIXN=""; PRE=""
 case "$MODE" in
   --preflight-only) [ $# = 1 ] || usage ;;
-  probe|probe_b|series|nanwit|nanfix|r2|base|routet) PRE=${2:-}; [ $# -le 2 ] || usage ;;
+  probe|probe_b|series|nanwit|nanfix|r2|base|routet|couplea) PRE=${2:-}; [ $# -le 2 ] || usage ;;
   probe_fix) FIXN=${2:-}; PRE=${3:-}; [ $# -ge 2 ] && [ $# -le 3 ] || usage
              case "$FIXN" in [1-9]) ;; *) usage ;; esac ;;
   *) usage ;;
@@ -348,7 +353,7 @@ if [ "$MODE" = base ]; then
   case "$BASE_ROUND" in 1|2|3) ;; *) refuse "BASE_ROUND is '$BASE_ROUND', not 1 to 3" ;; esac
   case "$BASE_BOOTS" in "a b c"|"d e f g h i") ;; *) refuse "BASE_BOOTS is '$BASE_BOOTS', not 'a b c' or 'd e f g h i'" ;; esac
 fi
-if [ "$MODE" = routet ]; then
+if [ "$MODE" = routet ] || [ "$MODE" = couplea ]; then
   case "$EXE6_SHA" in PIN_ME_*) refuse "EXE6_SHA is still the placeholder $EXE6_SHA" ;; esac
 fi
 if [ "$MODE" = series ]; then
@@ -397,7 +402,7 @@ pins_all() {   # every pin, by name; 0 = all good
   if [ "$MODE" = nanwit ]; then pin "run/bin/$EXE3" "$EXE3_SHA" || f=1; fi
   if [ "$MODE" = nanfix ]; then pin "run/bin/$EXE4" "$EXE4_SHA" || f=1; fi
   if [ "$MODE" = r2 ]; then pin "run/bin/$EXE5" "$EXE5_SHA" || f=1; fi
-  if [ "$MODE" = base ] || [ "$MODE" = routet ]; then pin "run/bin/$EXE6" "$EXE6_SHA" || f=1; fi
+  if [ "$MODE" = base ] || [ "$MODE" = routet ] || [ "$MODE" = couplea ]; then pin "run/bin/$EXE6" "$EXE6_SHA" || f=1; fi
   pin "$STIM" "$STIM_SHA" || f=1
   pin "$USERDET" "$USERDET_SHA" || f=1
   pin "$SAVE_P" "$SAVE_P_SHA" || f=1
@@ -449,6 +454,9 @@ plan() {   # prints the boot list of this mode, one "tag|exe|lever-or-empty" per
     routet)    for x in a b c; do
                  echo "s4t_s_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA | sed 's/^-det_synth_k 3 //')"
                  echo "s4t_k_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA)"
+               done ;;
+    couplea)   for x in a b c d e f g h i; do
+                 echo "s4c_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA $COUPLE_OFF | sed 's/^-det_synth_k 3 //')"
                done ;;
     base)      for x in $BASE_BOOTS; do
                  echo "s4b${BASE_ROUND}_$x|$EXE6|$(lever 3 23 $NPC_PROBE $NANWIT $R1WIT $BASE_EXTRA | sed 's/^-det_synth_k 3 //')"
@@ -546,6 +554,17 @@ case "$MODE" in
       || refuse "the lever boots are not the stock boots plus -det_synth_k 3"
     [ "$(plan | sed -n 1p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT $R1WIT${BASE_EXTRA:+ $BASE_EXTRA}" ] \
       || refuse "the stock boots do not carry the stock switches of the spread set" ;;
+  couplea)
+    for t in $(plan | cut -d'|' -f1); do
+      for f in out/det_$t $LOGS/synth_$t.txt; do [ -e "$f" ] && refuse "$f exists"; done
+    done
+    [ "$(plan | cut -d'|' -f1 | tr '\n' ' ')" = "s4c_a s4c_b s4c_c s4c_d s4c_e s4c_f s4c_g s4c_h s4c_i " ] || refuse "couplea does not plan its nine boots in the registered order"
+    [ "$(plan | cut -d'|' -f2 | sort -u)" = "$EXE6" ] || refuse "a couplea boot does not use $EXE6"
+    [ "$(plan | cut -d'|' -f3 | sort -u | wc -l)" = 1 ] || refuse "the nine couplea boots differ in switches"
+    case " $(plan | sed -n 1p | cut -d'|' -f3) " in *" -det_synth_k "*) refuse "a couplea boot carries the lever (-det_synth_k)" ;; esac
+    [ "$COUPLE_OFF" = "-det_nopin_clock -det_nopin_vis" ] || refuse "COUPLE_OFF is '$COUPLE_OFF', not the registered two off switches"
+    [ "$(plan | sed -n 1p | cut -d'|' -f3)" = "-sim_4d_mask 23 -det_synth_tw -det_synth_walk -det_synth_tracer -det_synth_pose -det_synth_pose_npc $NPC_PROBE $NANWIT $R1WIT${BASE_EXTRA:+ $BASE_EXTRA} $COUPLE_OFF" ] \
+      || refuse "the couplea boots are not the Route T stock switches plus $COUPLE_OFF" ;;
   r2)
     for t in $(plan | cut -d'|' -f1); do
       for f in out/det_$t $LOGS/synth_$t.txt; do [ -e "$f" ] && refuse "$f exists"; done
@@ -1113,6 +1132,7 @@ sc=done; stop=""
 [ "$MODE" = base ] && [ "$BASE_BOOTS" != "a b c" ] && { log "all boots of the stock spread set (round $BASE_ROUND exe, boots $BASE_BOOTS) done. Next (by hand, once): python3 -I $S4/spread_read.py root=out hashes=out/base3_xraylog_sha256_before_zstd.txt out=$S4/spread_reading.txt"; finish; }
 [ "$MODE" = base ] && { log "all boots of base round $BASE_ROUND done. Next (by hand, once): python3 -I $S4/base_read.py root=out round=$BASE_ROUND out=$S4/base${BASE_ROUND}_reading.txt"; finish; }
 [ "$MODE" = routet ] && { log "all boots of Route T done. Next (by hand, once): python3 -I $S4/routet_read.py root=out hashes=out/base3_xraylog_sha256_before_zstd.txt,out/spread_xraylog_sha256_before_zstd.txt out=$S4/routet_reading.txt"; finish; }
+[ "$MODE" = couplea ] && { log "all boots of coupling stage A done. Next (by hand, once, after the free-memory check): python3 -I $S4/couple_read.py root=out out=$S4/couplea_reading.txt"; finish; }
 [ "$MODE" = r2 ] && { log "all boots of r2 done. Next (by hand, once): python3 -I $S4/r2_read.py root=out out=$S4/r2_reading.txt"; finish; }
 [ "$MODE" = nanfix ] && { log "all boots of nanfix done. Next (by hand, once): python3 -I $S4/nanfix_read2.py root=out out=<new file>"; finish; }
 [ "$MODE" = nanwit ] && { log "all boots of nanwit done. Next (by hand, once): python3 -I $S4/nanwit_read.py root=out out=$S4/nanwit_reading.txt"; finish; }

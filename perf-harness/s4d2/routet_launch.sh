@@ -26,6 +26,10 @@ have=$(sha256sum $H/s4d2_run.sh $H/routet_read.py $H/PREREG-s4d2-routet.md $H/ba
 echo "pin hashes match (5 files)"
 free=$(df -BG --output=avail / | tail -1 | tr -dc 0-9); [ "$free" -ge 46 ] || { echo "REFUSED: disk $free G"; exit 4; }
 BENCH_DISPLAY=:141 bash $H/s4d2_run.sh routet --preflight-only || { echo "REFUSED: preflight rc=$?"; exit 4; }
+# 2026-12-01 (note-engineperf-couplea-selftest.txt): job control on, so the driver does not start with SIGINT ignored.
+set -m
+intign() { [ $(( 0x$(awk '/^SigIgn:/{print $2}' /proc/$1/status) & 2 )) != 0 ]; }
+intign $$ && { echo "REFUSED: SIGINT is ignored in this launcher"; exit 4; }
 echo "launch $(date) class=SHARED display=:141"
 BENCH_DISPLAY=:141 bash $H/s4d2_run.sh routet > "$OUT" 2>&1 &
 DP=$!
