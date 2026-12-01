@@ -2,6 +2,7 @@
 # EnginePerf scratch launcher for the co-op second-actor measurement. Reads the co-op worker's install, writes only under
 # ~/Projects/StalkerGameEngine/coopload. Own Wine prefix (a COPY of theirs), own port, server memory cap 6G, cores 0-1 kept free.
 # usage: coop_load.sh setup | server [extra engine flags] | client <n> | svpid | clpid <n> | stop
+# COOP_BIN=<folder under coopload> picks the exe folder for server and client (default bin; 2026-12-01: bin_svprof).
 set -u
 . "$(cd "$(dirname "$0")" && pwd)/lib_engine_pids.sh"   # engine lookup by Wine binary, never a bare name match
 P="$HOME/Projects/StalkerGameEngine"; S="$P/coopload"; SRC="$HOME/Projects/StalkerMPMod"; PORT=5461
@@ -14,6 +15,13 @@ mkroot() { # dir, gamedata target
   ln -sfn "$S/bin" "$1/bin"; ln -sfn "$DB" "$1/db"; ln -sfn "$2" "$1/gamedata"
 }
 big() { for p in "$@"; do echo "$(awk '/VmRSS/{print $2}' /proc/$p/status 2>/dev/null || echo 0) $p"; done | sort -rn | head -1 | cut -d' ' -f2; }
+usebin() { # root: point <root>/bin at $S/$COOP_BIN; refuse a missing exe or a bin that is not our symlink
+  local b="$S/${COOP_BIN:-bin}"
+  case "${COOP_BIN:-bin}" in bin|bin_svprof) ;; *) echo "REFUSED: COOP_BIN ${COOP_BIN} not known"; exit 2;; esac
+  [ -f "$b/OurDedicatedDX8.exe" ] || { echo "REFUSED: no exe in $b"; exit 2; }
+  [ -L "$S/$1/bin" ] || { echo "REFUSED: $S/$1/bin is not a symlink"; exit 2; }
+  ln -sfn "$b" "$S/$1/bin"
+}
 case "${1:-}" in
 setup)
   mkdir -p "$S/bin"
@@ -33,14 +41,14 @@ setup)
   echo "setup done: $(du -sh "$S" | cut -f1), exe run_id $(cat "$S/bin/OurDedicatedDX8.run_id" 2>/dev/null), sha $(sha256sum "$S/bin/OurDedicatedDX8.exe" | cut -c1-16) (theirs $(sha256sum "$SRC/run/bin/OurDedicatedDX8.exe" | cut -c1-16))"
   ;;
 server)
-  shift; cd "$S/sv" || exit 2
+  shift; usebin sv; cd "$S/sv" || exit 2
   systemd-run --user --scope --quiet --collect -p MemoryMax=6G -p MemorySwapMax=0 -- \
     "${common[@]}" taskset -c 2,3 nice -n 19 ionice -c3 wine bin/OurDedicatedDX8.exe -nointro -noprefetch -nosound -mp_host -mp_port $PORT \
     -xrnet_udp -mp_noauth -start "server(n1-autosave/single/alife/load)" -fp_svtime -coop_clframetrace "$@" \
     > "$S/sv/appdata/logs/stderr.log" 2>&1 &
   ;;
 client)
-  n="$2"; cd "$S/c$n" || exit 2; c0=$((2 + 2 * n)); c1=$((c0 + 1)); [ "$n" -gt 6 ] && { c0=$((n - 3)); c1=$((n + 3)); } # 1..6 -> 4/5..14/15; 7 -> 4,10; 8 -> 5,11
+  n="$2"; usebin "c$n"; cd "$S/c$n" || exit 2; c0=$((2 + 2 * n)); c1=$((c0 + 1)); [ "$n" -gt 6 ] && { c0=$((n - 3)); c1=$((n + 3)); } # 1..6 -> 4/5..14/15; 7 -> 4,10; 8 -> 5,11
   setsid nohup "${common[@]}" taskset -c "$c0,$c1" nice -n 19 ionice -c3 wine bin/OurDedicatedDX8.exe -nointro -nosound -noinput \
     -coop_noimgui -coop_test_input -xrnet_udp -mp_port $PORT -mp_noauth -start "client(localhost/name=ep$n)" \
     > "$S/c$n/appdata/logs/stderr.log" 2>&1 &

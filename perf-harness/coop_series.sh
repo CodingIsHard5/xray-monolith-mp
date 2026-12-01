@@ -12,7 +12,7 @@ pgrep -x sober >/dev/null && { echo "REFUSED: sober"; exit 3; }
 trap '$L stop; "$T/quiet-required.sh" release engineperf >/dev/null 2>&1' EXIT
 cp harness/zz_eperf_svbinder.script $S/gamedata_sv/scripts/
 rm -f $S/sv/appdata/logs/*.log $S/sv/appdata/logs/sv_binder.csv $S/c*/appdata/logs/*.log
-echo "start $(date '+%F %T') load $(cut -d' ' -f1-3 /proc/loadavg) tag=$TAG flags=$*" | tee "$O/conditions.txt"
+echo "start $(date '+%F %T') load $(cut -d' ' -f1-3 /proc/loadavg) tag=$TAG flags=$* bin=${COOP_BIN:-bin} exe_sha256=$(sha256sum "$S/${COOP_BIN:-bin}/OurDedicatedDX8.exe" | cut -d' ' -f1)" | tee "$O/conditions.txt"
 $L server "$@"
 SV=""; LOG=""
 for i in $(seq 1 90); do sleep 2; LOG=$(ls $S/sv/appdata/logs/xray_*.log 2>/dev/null | head -1); [ -n "$LOG" ] && grep -aq "sv_binder: first update of actor id" "$LOG" && break; done
@@ -35,7 +35,9 @@ CL=()
 proof start | tee "$O/sampler_proof.txt"
 window() { # label
   sleep 30; cp $S/sv/appdata/logs/sv_binder.csv "$O/sv_binder_$1_start.csv" 2>/dev/null
+  local off; off=$(stat -c %s "$LOG")   # COOP_SVPROF lines written during this window are cut out below
   python3 tools/coop_sample.py "$WIN" "$O/samples.csv" "$1" "$SV" "${CL[@]}"
+  tail -c +$((off + 1)) "$LOG" | grep -a "COOP_SVPROF" > "$O/svprof_$1.txt"; echo "svprof lines $1: $(wc -l < "$O/svprof_$1.txt")"
   cp $S/sv/appdata/logs/sv_binder.csv "$O/sv_binder_$1_end.csv" 2>/dev/null
   grep -a "COOP(clframe)" "$LOG" | tail -1 | sed "s/^/$1 /" >> "$O/frames.txt"
   kill -0 "$SV" 2>/dev/null || { echo "FAIL: server died at $1"; exit 1; }
