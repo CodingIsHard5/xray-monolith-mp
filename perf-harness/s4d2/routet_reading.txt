@@ -1,0 +1,65 @@
+ROUTE T READING (9 reference stock boots, 3 fresh stock boots, 3 lever boots)
+s4b3_a: updates 5442 entity-updates 244845 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_b: updates 5444 entity-updates 244935 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_c: updates 5445 entity-updates 244980 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_d: updates 5438 entity-updates 244665 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_e: updates 5434 entity-updates 244485 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_f: updates 5444 entity-updates 244935 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_g: updates 5439 entity-updates 244710 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_h: updates 5449 entity-updates 245160 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4b3_i: updates 5432 entity-updates 244395 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4t_s_a: updates 5444 entity-updates 244935 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4t_s_b: updates 5435 entity-updates 244530 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4t_s_c: updates 5442 entity-updates 244845 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4t_k_a: updates 5441 entity-updates 244800 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4t_k_b: updates 5432 entity-updates 244395 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+s4t_k_c: updates 5450 entity-updates 245205 events 0 bad_tick 0 bad_notick 0 ik_dt0 0 r1_nan_lines 0
+REFERENCE s4b3_a: rule P passes; first differences 2904 3168 3168 2904 3168 2904 2904 3168
+REFERENCE s4b3_b: rule P passes; first differences 2904 2904 2904 3168 2904 3168 3168 2904
+REFERENCE s4b3_c: rule P passes; first differences 3168 2904 3168 2904 3168 2904 2904 3333
+REFERENCE s4b3_d: rule P passes; first differences 3168 2904 3168 2904 3168 2904 2904 3168
+REFERENCE s4b3_e: rule P passes; first differences 2904 3168 2904 2904 2904 3168 3168 2904
+REFERENCE s4b3_f: rule P passes; first differences 3168 2904 3168 3168 2904 2904 2904 3168
+REFERENCE s4b3_g: rule P passes; first differences 2904 3168 2904 2904 3168 2904 3168 2904
+REFERENCE s4b3_h: rule P passes; first differences 2904 3168 2904 2904 3168 2904 3168 2904
+REFERENCE s4b3_i: rule P passes; first differences 3168 2904 3333 3168 2904 3168 2904 2904
+REFERENCE P: 9 of 9 reference boots pass rule P (t 2871 to all, t 3135 to at least one)
+RANGE share_any     nearest-boot value over the reference boots 22.5455 to 24.7501; bound 26.9547
+RANGE share_pos     nearest-boot value over the reference boots 19.3727 to 20.2361; bound 21.0995
+RANGE share_lv      nearest-boot value over the reference boots 10.3806 to 12.9296; bound 15.4786
+RANGE share_gv      nearest-boot value over the reference boots 1.0038 to 2.1217; bound 3.2396
+RANGE share_en      nearest-boot value over the reference boots 0.0020 to 0.7017; bound 1.4013
+RANGE share_ni      nearest-boot value over the reference boots 1.0064 to 1.8033; bound 2.6002
+RANGE share_hi      nearest-boot value over the reference boots 1.8581 to 3.0154; bound 4.1727
+RANGE info_hx       nearest-boot value over the reference boots 20.5292 to 22.1707; bound 23.8123  (information only)
+RANGE info_hp       nearest-boot value over the reference boots 0.0000 to 0.0000; bound 0.0000  (information only)
+RANGE info_sl       nearest-boot value over the reference boots 0.0000 to 0.0912; bound 0.1825  (information only)
+RANGE info_am       nearest-boot value over the reference boots 0.0000 to 0.0912; bound 0.1825  (information only)
+RANGE dist_q90      nearest-boot value over the reference boots 0.2648 to 0.4718; bound 0.6789
+RANGE info_dist_q99 nearest-boot value over the reference boots 5.5689 to 15.5025; bound 25.4362  (information only)
+RANGE dist_mean     nearest-boot value over the reference boots 0.2793 to 0.5803; bound 0.8813
+RANGE far_60000     nearest-boot value over the reference boots 1.0000 to 3.0000; bound 5.0000
+RANGE far_120000    nearest-boot value over the reference boots 2.0000 to 4.0000; bound 6.0000
+RANGE far_175000    nearest-boot value over the reference boots 2.0000 to 4.0000; bound 6.0000
+BOOT s4t_s_a (stock): rule P passes; first differences 2904 3168 2904 2904 3168 2904 3168 3168 2904
+BOOT s4t_s_a (stock): nearest share_any 24.0554 share_pos 19.7808 share_lv 11.9505 share_gv 2.0356 share_en 0.0037 share_ni 2.0193 share_hi 2.4770 info_hx 22.5288 info_hp 0.0000 info_sl 0.0000 info_am 0.0000 dist_q90 0.3738 info_dist_q99 8.9035 dist_mean 0.3364 far_60000 1.0000 far_120000 2.0000 far_175000 3.0000
+BOOT s4t_s_a (stock): OUTSIDE on nothing
+BOOT s4t_s_b (stock): rule P passes; first differences 3168 2904 3168 3168 2904 3168 2904 2904 3168
+BOOT s4t_s_b (stock): nearest share_any 24.7589 share_pos 20.6024 share_lv 10.1782 share_gv 1.7376 share_en 0.0012 share_ni 1.1011 share_hi 2.9003 info_hx 21.3054 info_hp 0.0000 info_sl 0.0000 info_am 0.0000 dist_q90 0.2696 info_dist_q99 8.2895 dist_mean 0.3309 far_60000 2.0000 far_120000 3.0000 far_175000 3.0000
+BOOT s4t_s_b (stock): OUTSIDE on nothing
+BOOT s4t_s_c (stock): rule P passes; first differences 2904 3168 2904 2904 3168 2904 3168 3168 2904
+BOOT s4t_s_c (stock): nearest share_any 23.9013 share_pos 19.2179 share_lv 10.5450 share_gv 2.6531 share_en 0.0012 share_ni 1.9282 share_hi 3.3197 info_hx 20.7256 info_hp 0.0000 info_sl 0.0000 info_am 0.0000 dist_q90 0.2904 info_dist_q99 16.2587 dist_mean 0.4477 far_60000 4.0000 far_120000 5.0000 far_175000 2.0000
+BOOT s4t_s_c (stock): OUTSIDE on nothing
+BOOT s4t_k_a (lever): rule P passes; first differences 2904 3168 2904 2904 3168 2904 3168 3168 2904
+BOOT s4t_k_a (lever): nearest share_any 26.3988 share_pos 20.2328 share_lv 11.9210 share_gv 1.5018 share_en 0.0041 share_ni 1.2288 share_hi 3.0775 info_hx 23.3174 info_hp 0.0000 info_sl 0.0000 info_am 0.0000 dist_q90 0.4715 info_dist_q99 7.4088 dist_mean 0.3189 far_60000 2.0000 far_120000 3.0000 far_175000 3.0000
+BOOT s4t_k_a (lever): OUTSIDE on nothing
+BOOT s4t_k_b (lever): rule P passes; first differences 3168 2904 3168 3168 2904 3168 2904 2904 3168
+BOOT s4t_k_b (lever): nearest share_any 25.1703 share_pos 18.2475 share_lv 9.4388 share_gv 1.0246 share_en 0.0532 share_ni 1.4297 share_hi 2.0119 info_hx 22.3114 info_hp 0.0000 info_sl 0.0000 info_am 0.0000 dist_q90 0.2522 info_dist_q99 7.5382 dist_mean 0.2233 far_60000 2.0000 far_120000 2.0000 far_175000 2.0000
+BOOT s4t_k_b (lever): OUTSIDE on nothing
+BOOT s4t_k_c (lever): rule P passes; first differences 3168 2904 3168 3168 2904 3168 2904 2904 3168
+BOOT s4t_k_c (lever): nearest share_any 23.0947 share_pos 19.8277 share_lv 11.5751 share_gv 2.7400 share_en 0.0679 share_ni 1.9532 share_hi 2.4933 info_hx 20.8198 info_hp 0.0000 info_sl 0.0000 info_am 0.0000 dist_q90 0.5601 info_dist_q99 15.6542 dist_mean 0.5415 far_60000 3.0000 far_120000 4.0000 far_175000 3.0000
+BOOT s4t_k_c (lever): OUTSIDE on nothing
+PREFIX: PREFIX EXACT to t 2871 and branch-consistent to t 3135: all lever and fresh stock boots pass rule P
+CONTROL: measures on which a fresh stock boot is OUTSIDE (no verdict on these): none
+NEAREST: all lever boots OUTSIDE: no measure with a verdict
+VERDICT: NO GROSS EFFECT SEEN (PREFIX EXACT). Under det seed, clock and serial-vision pins; does not cover real-clock effects or worker-task timing; a lever effect smaller than the stock spread is not excluded
