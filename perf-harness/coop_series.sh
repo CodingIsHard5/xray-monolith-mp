@@ -7,9 +7,17 @@ T="$HOME/.claude/overseer/tools"; L=tools/coop_load.sh; S=coopload; TAG="$1"; sh
 rm -rf "$O"; mkdir -p "$O"
 "$T/protected-title-check.sh" >/dev/null 2>&1 && { echo "REFUSED: protected title"; exit 3; }
 pgrep -x sober >/dev/null && { echo "REFUSED: sober"; exit 3; }
-"$T/quiet-required.sh" want engineperf EXCLUSIVE >"$O/claim.txt" 2>&1
-"$T/quiet-required.sh" claim engineperf 45 "EXCLUSIVE: co-op server + up to 8 headless clients, series $TAG (scratch copy, port 5461)" >>"$O/claim.txt" 2>&1 || { echo "REFUSED claim: $(tail -1 "$O/claim.txt")"; exit 3; }
-trap '$L stop; "$T/quiet-required.sh" release engineperf >/dev/null 2>&1' EXIT
+if [ "${COOP_SET_HELD:-0}" = 1 ]; then
+  # Run by coop_set.sh, which holds ONE EXCLUSIVE claim for the whole set and renews it between boots. Here: verify
+  # that engineperf holds slot 1 now, never claim, never release (the set releases once, after the last boot).
+  "$T/quiet-required.sh" clear engineperf >"$O/claim.txt" 2>&1
+  /usr/bin/grep -q "you hold slot 1" "$O/claim.txt" || { echo "REFUSED: set mode but engineperf does not hold slot 1: $(tail -1 "$O/claim.txt")"; exit 3; }
+  trap '$L stop' EXIT
+else
+  "$T/quiet-required.sh" want engineperf EXCLUSIVE >"$O/claim.txt" 2>&1
+  "$T/quiet-required.sh" claim engineperf 45 "EXCLUSIVE: co-op server + up to 8 headless clients, series $TAG (scratch copy, port 5461)" >>"$O/claim.txt" 2>&1 || { echo "REFUSED claim: $(tail -1 "$O/claim.txt")"; exit 3; }
+  trap '$L stop; "$T/quiet-required.sh" release engineperf >/dev/null 2>&1' EXIT
+fi
 cp harness/zz_eperf_svbinder.script $S/gamedata_sv/scripts/
 rm -f $S/sv/appdata/logs/*.log $S/sv/appdata/logs/sv_binder.csv $S/c*/appdata/logs/*.log
 echo "start $(date '+%F %T') load $(cut -d' ' -f1-3 /proc/loadavg) tag=$TAG flags=$* bin=${COOP_BIN:-bin} exe_sha256=$(sha256sum "$S/${COOP_BIN:-bin}/OurDedicatedDX8.exe" | cut -d' ' -f1)" | tee "$O/conditions.txt"
