@@ -37,6 +37,16 @@ XRCORE_API void coop_svprof_set_game_thread(); // the thread that calls this is 
 // Writes one line when 5 s have passed since the last; clients/entities are the caller's counts (or -1).
 XRCORE_API void coop_svprof_report(int clients, int entities, u32 bytes_sent); // bytes: last update pass, per client
 
+// Step 1b (-coop_svclass, needs -coop_svprof): the scheduler's time split by the dynamic class of each scheduled
+// object. Game thread only; calls from another thread are counted, not timed. Measure only.
+#include <typeinfo>
+XRCORE_API extern int g_coop_svclass;          // -1 not parsed yet, 0 off, 1 on
+XRCORE_API int  coop_svclass_parse();           // on only when -coop_svclass and -coop_svprof are both given
+XRCORE_API void coop_svclass_add(const std::type_info& ti, u64 ticks, const void* obj); // obj is a key, never read
+XRCORE_API void coop_svclass_budget_break();    // the scheduler stopped a step on its time budget
+XRCORE_API void coop_svclass_frame(float budget_ms); // once per Sheduler.Update: the budget it ran under
+inline bool coop_svclass_on() { return g_coop_svclass > 0 || (g_coop_svclass < 0 && coop_svclass_parse() > 0); }
+
 struct coop_svprof_scope
 {
 	int slot;

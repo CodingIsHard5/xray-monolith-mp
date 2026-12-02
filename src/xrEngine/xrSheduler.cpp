@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "xrSheduler.h"
 #include "xr_object.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1b: -coop_svclass (measure only)
 
 //#define DEBUG_SCHEDULER
 
@@ -364,8 +365,13 @@ void CSheduler::ProcessStep()
 
 
 		m_current_step_obj = T.Object;
+		// perf/loadgen 1b: the class is read BEFORE the call (the object may unregister or die inside it)
+		const std::type_info* coop_ti = coop_svclass_on() ? &typeid(*T.Object) : nullptr;
+		const u64 coop_t0 = coop_ti ? CPU::QPC() : 0;
 		// try {
 		T.Object->shedule_Update(clampr(Elapsed, u32(1), u32(_max(u32(T.Object->shedule.t_max), u32(1000)))));
+		if (coop_ti)
+			coop_svclass_add(*coop_ti, CPU::QPC() - coop_t0, T.Object);
 		if (!m_current_step_obj)
 		{
 #ifdef DEBUG_SCHEDULER
@@ -413,6 +419,8 @@ void CSheduler::ProcessStep()
 		if (Device.dwPrecacheFrame == 0 && CPU::QPC() > cycles_limit)
 		{
 			// we have maxed out the load - increase heap
+			if (coop_svclass_on())
+				coop_svclass_budget_break();
 			psShedulerTarget += (psShedulerReaction * 3);
 			break;
 		}
@@ -446,7 +454,12 @@ void CSheduler::Update()
 	Device.Statistic->Sheduler.Begin();
 	cycles_start = CPU::QPC();
 	cycles_limit = CPU::qpc_freq * u64(iCeil(psShedulerCurrent)) / 1000i64 + cycles_start;
+	struct coop_sched_registration {};   // perf/loadgen 1b: pseudo-classes for time spent outside object calls
+	const bool coop_cls = coop_svclass_on();
+	u64 coop_r0 = coop_cls ? CPU::QPC() : 0;
 	internal_Registration();
+	if (coop_cls)
+		coop_svclass_add(typeid(coop_sched_registration), CPU::QPC() - coop_r0, nullptr);
 	g_bSheduleInProgress = TRUE;
 
 #ifdef DEBUG_SCHEDULER
@@ -476,7 +489,11 @@ void CSheduler::Update()
         VERIFY(T.Object->dbg_startframe != Device.dwFrame);
         T.Object->dbg_startframe = Device.dwFrame;
 #endif
+		const std::type_info* coop_ti = coop_cls ? &typeid(*T.Object) : nullptr;
+		const u64 coop_t0 = coop_ti ? CPU::QPC() : 0;
 		T.Object->shedule_Update(Elapsed);
+		if (coop_ti)
+			coop_svclass_add(*coop_ti, CPU::QPC() - coop_t0, T.Object);
 		T.dwTimeOfLastExecute = dwTime;
 	}
 
@@ -492,6 +509,13 @@ void CSheduler::Update()
 
 	// Finalize
 	g_bSheduleInProgress = FALSE;
+	if (coop_cls)
+		coop_r0 = CPU::QPC();
 	internal_Registration();
+	if (coop_cls)
+	{
+		coop_svclass_add(typeid(coop_sched_registration), CPU::QPC() - coop_r0, nullptr);
+		coop_svclass_frame(psShedulerCurrent);
+	}
 	Device.Statistic->Sheduler.End();
 }

@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #include "coop_svprof.h"
 #include <atomic>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+#include <algorithm>
 
 // See coop_svprof.h. Accumulators are atomics: a scope can close on the game thread or on another one.
 
@@ -40,6 +44,112 @@ void coop_svprof_add(int slot, u64 ticks)
 	s_calls[other][slot].fetch_add(1, std::memory_order_relaxed);
 }
 
+
+// ---- step 1b: scheduler time by class (game thread only, so plain containers) ----
+XRCORE_API int g_coop_svclass = -1;
+struct coop_class_acc
+{
+	u64 ticks = 0;
+	u32 calls = 0;
+	std::unordered_set<const void*> objs;
+};
+static std::unordered_map<const std::type_info*, coop_class_acc> s_cls;
+static std::atomic<u32> s_cls_offthread{0};
+static u32 s_cls_breaks = 0, s_cls_frames = 0;
+static double s_cls_budget_sum = 0;
+
+int coop_svclass_parse()
+{
+	if (g_coop_svclass < 0)
+		g_coop_svclass = (strstr(Core.Params, "-coop_svclass") && coop_svprof_parse() > 0) ? 1 : 0;
+	return g_coop_svclass;
+}
+
+static bool coop_on_game_thread()
+{
+	return GetCurrentThreadId() == s_game_tid.load(std::memory_order_relaxed);
+}
+
+void coop_svclass_add(const std::type_info& ti, u64 ticks, const void* obj)
+{
+	if (!coop_on_game_thread())
+	{
+		s_cls_offthread.fetch_add(1, std::memory_order_relaxed);
+		return;
+	}
+	coop_class_acc& a = s_cls[&ti];
+	a.ticks += ticks;
+	a.calls += 1;
+	if (obj)
+		a.objs.insert(obj);
+}
+
+void coop_svclass_budget_break()
+{
+	if (coop_on_game_thread())
+		++s_cls_breaks;
+}
+
+void coop_svclass_frame(float budget_ms)
+{
+	if (!coop_on_game_thread())
+		return;
+	++s_cls_frames;
+	s_cls_budget_sum += budget_ms;
+}
+
+static void coop_svclass_clean_name(const char* raw, char* out, size_t cap)
+{
+	if (!strncmp(raw, "class ", 6)) raw += 6;
+	else if (!strncmp(raw, "struct ", 7)) raw += 7;
+	size_t i = 0;
+	for (; raw[i] && i + 1 < cap; ++i)
+		out[i] = (raw[i] == ' ' || raw[i] == '=' || raw[i] == '/' || raw[i] == '|') ? '_' : raw[i];
+	out[i] = 0;
+}
+
+static void coop_svclass_report(u32 win_ms, double scale)
+{
+	std::vector<std::pair<const std::type_info*, coop_class_acc*>> v;
+	v.reserve(s_cls.size());
+	u64 total = 0;
+	for (auto& kv : s_cls)
+	{
+		v.emplace_back(kv.first, &kv.second);
+		total += kv.second.ticks;
+	}
+	std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second->ticks > b.second->ticks; });
+	std::string line;
+	char tmp[512];
+	xr_sprintf(tmp, "~ COOP_SVPROF_CLASS: win_ms=%u total=%.2f classes=%u budget_breaks=%u budget_ms_mean=%.2f frames=%u offthread=%u |",
+	           win_ms, double(total) * scale, u32(v.size()), s_cls_breaks, s_cls_frames ? s_cls_budget_sum / s_cls_frames : 0.0,
+	           s_cls_frames, s_cls_offthread.exchange(0, std::memory_order_relaxed));
+	line += tmp;
+	u64 rt = 0; u32 rc = 0; u32 ro = 0;
+	for (size_t i = 0; i < v.size(); ++i)
+	{
+		if (i < 40)
+		{
+			char nm[200];
+			coop_svclass_clean_name(v[i].first->name(), nm, sizeof(nm));
+			xr_sprintf(tmp, " %s=%.3f/%u/%u", nm, double(v[i].second->ticks) * scale, v[i].second->calls, u32(v[i].second->objs.size()));
+			line += tmp;
+		}
+		else
+		{
+			rt += v[i].second->ticks; rc += v[i].second->calls; ro += u32(v[i].second->objs.size());
+		}
+	}
+	if (v.size() > 40)
+	{
+		xr_sprintf(tmp, " _rest=%.3f/%u/%u", double(rt) * scale, rc, ro);
+		line += tmp;
+	}
+	s_cls.clear();
+	s_cls_breaks = 0; s_cls_frames = 0; s_cls_budget_sum = 0;
+	Log(line.c_str()); // Log, not Msg: Msg cuts lines at 2048 characters
+}
+
 void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 {
 	if (coop_svprof_parse() <= 0)
@@ -71,5 +181,7 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 			                double(o) * ms_per_s_scale, oc);
 	}
 	Msg("%s", line);
+	if (coop_svclass_on())
+		coop_svclass_report(u32(span * 1000 / CPU::qpc_freq), ms_per_s_scale);
 	FlushLog();
 }
