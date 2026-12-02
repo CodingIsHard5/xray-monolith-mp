@@ -35,6 +35,7 @@ Read once, 2026-12-02 06:52:43, `python3 -I tools/sv1d_read.py out/coop_d1 out/c
 |---|---|---|---|
 | Binder Lua | b_lua 1.669 (1.646 / 1.691); Lua parts unreadable | 0.501 | **BUILD CANDIDATE**, by 0.001, from 0.3 x b_lua alone |
 | Think evaluator caching | t_eval_rep 0.000; t_eval only 0.047 | 0.000 | **CLOSED** |
+| *Erratum 2026-12-02 (Overseer ruling): the row above is REOPENED as **NOT MEASURED**. The probe covered evaluator calls inside searches only, not the planner's per-update re-check loop. See `ERRATUM-sv1d-evaluator-probe.md`. The original row is left as written.* | | | |
 | Squad-list index | m_find 0.003 | 0.002 | **CLOSED** |
 | Allocations | a_alloc 0.051 | 0.026 | **CLOSED** |
 | Memory sub-laps | largest is m_visobj, 0.613 (0.409 / 0.816) | 0.306 | **CLOSED** |

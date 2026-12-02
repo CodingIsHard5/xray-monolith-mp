@@ -17,6 +17,17 @@ local last_tg = nil
 local errs = 0
 local cal_us = -1
 local CAL_N = 3
+-- Step 1f: the squad update split. in_squad is set while a squad update runs inside a binder update. Keys "sq1_*" are
+-- consecutive parts of the squad update (they add up to at most "squad"); "sq2_*" are nested inside those and are in
+-- no sum; "c_*" are plain counters and witnesses, printed as "c_name=0.000/N".
+local in_squad = false
+local C = {}
+local corder = {}
+local function cnt(k, n)
+	if C[k] == nil then C[k] = 0 corder[#corder + 1] = k end
+	C[k] = C[k] + (n or 1)
+end
+local afu_seen = false
 
 local function emit(fmt, ...)
 	printf("%s", string.format(fmt, ...))
@@ -47,6 +58,19 @@ local function report()
 		parts[#parts + 1] = string.format("%s=%.3f/%d", k, (now - s[3]) / 1000 * 1000 / w, s[4])
 		s[3] = now
 		s[4] = 0
+	end
+	-- witnesses (step 1f): is db.actor there, and was db.actor.afterFirstUpdate ever set on this server
+	local dbt = rawget(_G, "db")
+	local act = type(dbt) == "table" and dbt.actor or nil
+	local afu = act and act.afterFirstUpdate and true or false
+	if afu and not afu_seen then
+		afu_seen = true
+		emit("* COOP_LUAPROF: db.actor.afterFirstUpdate first seen set at t=%d", tg)
+	end
+	parts[#parts + 1] = string.format("c_actor=0.000/%d c_afu=0.000/%d", act and 1 or 0, afu and 1 or 0)
+	for _, k in ipairs(corder) do
+		parts[#parts + 1] = string.format("%s=0.000/%d", k, C[k])
+		C[k] = 0
 	end
 	emit("~ COOP_SVPROF_LUA: win_ms=%d | %s | err=%d cal_us=%.3f", w, table.concat(parts, " "), errs, cal_us)
 end
@@ -103,6 +127,23 @@ local function wrap_method(modname, clsname, mname, key)
 	end
 end
 
+-- like wrap_method, but timed only while a squad update is running inside a binder update
+local function wrap_sq_method(modname, clsname, mname, key)
+	local m = rawget(_G, modname)
+	local c = type(m) == "table" and m[clsname] or nil
+	if not (c and c[mname]) then
+		printf("* COOP_LUAPROF: %s.%s:%s not found, not timed", modname, clsname, mname)
+		return
+	end
+	local orig = c[mname]
+	local s = slot(key)
+	c[mname] = function(self, ...)
+		if not in_squad then return orig(self, ...) end
+		enter(s)
+		return leave(s, orig(self, ...))
+	end
+end
+
 function on_game_start()
 	if not on then return end
 	if not profile_timer then printf("* COOP_LUAPROF: profile_timer missing, off") return end
@@ -130,6 +171,7 @@ function on_game_start()
 		-- binder updates never nest (the scheduler runs one object at a time), so a set flag here means the last
 		-- update raised before `out` ran: count it and clear it. enter() repairs that update's timer the same way.
 		if in_binder then errs = errs + 1 in_binder = false end
+		in_squad = false -- a squad update that raised cannot leave its flag set past this binder update
 		report()
 		in_binder = true
 		enter(s_total)
@@ -147,13 +189,85 @@ function on_game_start()
 	wrap_fn("ph_door", "try_to_close_door", "door_close")
 	wrap_fn("death_manager", "decide_items_to_keep", "death_items")
 	wrap_method("state_mgr", "state_manager", "update", "state_mgr")
-	wrap_method("sim_squad_scripted", "sim_squad_scripted", "update", "squad")
+	-- the squad update: total as before ("squad"), plus the in_squad flag and the lock witness
+	do
+		local m = rawget(_G, "sim_squad_scripted")
+		local c = type(m) == "table" and m.sim_squad_scripted or nil
+		if c and c.update then
+			local orig = c.update
+			local s = slot("squad")
+			local function out_sq(...) in_squad = false return leave(s, ...) end
+			c.update = function(self, ...)
+				if not in_binder then return orig(self, ...) end
+				if in_squad then errs = errs + 1 end -- the last squad update raised before out_sq ran
+				in_squad = true
+				if self.__lock then cnt("c_sq_locked") else cnt("c_sq_unlocked") end
+				enter(s)
+				return out_sq(orig(self, ...))
+			end
+		else
+			printf("* COOP_LUAPROF: sim_squad_scripted.sim_squad_scripted:update not found, not timed")
+		end
+	end
+	-- consecutive parts of the squad update
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "refresh", "sq1_refresh")
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "check_online_status", "sq1_online")
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "check_invulnerability", "sq1_invul")
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "get_script_target", "sq1_script_target")
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "specific_update", "sq1_specific")
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "generic_update", "sq1_generic")
+	-- nested inside those
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "on_reach_target", "sq2_reach")
+	wrap_sq_method("sim_squad_scripted", "sim_squad_scripted", "set_location_types", "sq2_loc_types")
+	do
+		local m = rawget(_G, "simulation_objects")
+		if type(m) == "table" and type(m.get_server_entity) == "function" then
+			local orig = m.get_server_entity
+			local s = slot("sq2_get_entity")
+			m.get_server_entity = function(...)
+				if not in_squad then return orig(...) end
+				enter(s)
+				return leave(s, orig(...))
+			end
+		else
+			printf("* COOP_LUAPROF: simulation_objects.get_server_entity not found, not timed")
+		end
+	end
+	-- the full target scan. sim_squad_scripted.script:379 is `get_squad_target(self) or get_squad_target(self,false,true)`:
+	-- the first form returning nil is followed by exactly one second form, so c_scan2 must equal c_scan1_nil (calibration).
+	do
+		local m = rawget(_G, "sim_board")
+		local c = type(m) == "table" and m.simulation_board or nil
+		if c and c.get_squad_target then
+			local orig = c.get_squad_target
+			local s = slot("sq2_target_scan")
+			local function out_scan(second, r, ...)
+				if r == nil then cnt(second and "c_scan2_nil" or "c_scan1_nil") end
+				return leave(s, r, ...)
+			end
+			c.get_squad_target = function(self, squad, a, b, ...)
+				if not in_squad then return orig(self, squad, a, b, ...) end
+				local second = (b == true)
+				cnt(second and "c_scan2" or "c_scan1")
+				enter(s)
+				return out_scan(second, orig(self, squad, a, b, ...))
+			end
+		else
+			printf("* COOP_LUAPROF: sim_board.simulation_board:get_squad_target not found, not timed")
+		end
+	end
+	for _, k in ipairs({ "c_sq_locked", "c_sq_unlocked", "c_scan1", "c_scan1_nil", "c_scan2", "c_scan2_nil" }) do cnt(k, 0) end
 
 	-- the npc_on_update callback, timed only for that name
 	local real_send = rawget(_G, "SendScriptCallback")
 	if type(real_send) == "function" then
 		local s_cb = slot("cb_npc_on_update")
+		local s_sqcb = slot("sq1_cb_squad_on_update")
 		_G.SendScriptCallback = function(name, ...)
+			if in_squad and name == "squad_on_update" then
+				enter(s_sqcb)
+				return leave(s_sqcb, real_send(name, ...))
+			end
 			if not (in_binder and name == "npc_on_update") then return real_send(name, ...) end
 			enter(s_cb)
 			return leave(s_cb, real_send(name, ...))
