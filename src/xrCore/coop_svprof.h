@@ -211,7 +211,8 @@ struct coop_svprof_scope
 	u64 t0;
 	explicit coop_svprof_scope(int s) : slot(s), t0(0)
 	{
-		if (g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0))
+		// slot < 0 is the "not this time" sentinel (step 1f): no clock read, nothing recorded (coop_svprof_add also rejects it)
+		if (s >= 0 && (g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0)))
 			t0 = CPU::QPC();
 	}
 	~coop_svprof_scope()
