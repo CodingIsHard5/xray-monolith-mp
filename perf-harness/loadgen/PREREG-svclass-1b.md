@@ -93,3 +93,9 @@ Weakest: the leading group. The host may run each remote actor's full update, or
 3. Committed. Security SAFE on the engine diff (e00258e39, 08dc09759), the exe, `coop_load.sh`, `coop_set.sh`,
    `svclass_read.py` and this file.
 4. Then the set, under the gates.
+
+## Pin (appended 2026-12-02, before any 1b boot)
+- CI run 46840738033 on perf/loadgen 08dc09759: all four builds succeeded (DX8 dedicated: 0 errors).
+- `coopload/bin_svclass/OurDedicatedDX8.exe` sha256 9647323ea4254666762ac96ddce78cf0ad469a8c5a7006c9edd3229b068e6927 (artifact `_build/_game/bin_dbg/AnomalyDX8.exe`).
+  `strings` finds `-coop_svclass` and `COOP_SVPROF_CLASS`. The other files are byte-equal to `coopload/bin_svprof`.
+  Folder hashes: `coopload/bin_svclass.sha256`.
