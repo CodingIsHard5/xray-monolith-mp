@@ -16,8 +16,10 @@ Overseer GO for the measuring stick and for box runs of the co-op server with cl
 
 ## 1. What is run
 - Exe: CI run 46773183260 (R0-DedicatedRecon, DX8 dedicated job), perf/loadgen ee4ca56e6 = renderless-r0 089c3c42
-  (the co-op worker's current exe, CI run 44112131745) plus `-coop_svprof` only. sha256: FILLED IN FROM THE CI
-  ARTIFACT BEFORE THIS FILE IS COMMITTED. Copied to `coopload/bin_svprof/` with the same DLLs as `coopload/bin/`.
+  (the co-op worker's current exe, CI run 44112131745) plus `-coop_svprof` only. sha256 891de65d2787cb5ffe08fb477584f23bf1c7db219756a37c5693c7c09d237207
+  (AnomalyDX8.exe from the artifact r0_DX8_dedicated_bin, renamed; DX8 build log: "Build succeeded, 0 Error(s)";
+  `strings` finds `-coop_svprof` and the COOP_SVPROF format). Clients run the same exe, without the switch. Copied to `coopload/bin_svprof/`; its DLLs are byte-identical copies of `coopload/bin/`
+  (`coopload/bin_svprof.sha256`).
 - Driver: `coop_series.sh` unchanged in shape (EXCLUSIVE claim, title and Roblox refusals, trace gate, windows n0a n0b
   n1 n2 n4 n8 of 30 s settle plus 120 s sampled, the N=4 check, ordered stop). New: `COOP_BIN=bin_svprof` (the
   `coop_load.sh` refusals: a known folder name, an exe present, bin a symlink) and the per-window cut of COOP_SVPROF
