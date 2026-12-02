@@ -165,7 +165,14 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 		return;
 	s_window_start = now;
 	if (++s_lines > 4000) // about 5.5 hours of lines; then silent
+	{
+		if (g_coop_svclass > 0 && coop_on_game_thread())
+		{
+			g_coop_svclass = 0; // stop the class split too, and free what it holds
+			s_cls.clear();
+		}
 		return;
+	}
 	const double ms_per_s_scale = 1000.0 / double(span); // ticks summed over the window -> ms per second
 	string4096 line;
 	int n = xr_sprintf(line, "~ COOP_SVPROF: win_ms=%u clients=%d entities=%d upd_bytes=%u |",
@@ -181,7 +188,7 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 			                double(o) * ms_per_s_scale, oc);
 	}
 	Msg("%s", line);
-	if (coop_svclass_on())
+	if (coop_svclass_on() && coop_on_game_thread()) // the class table is game-thread only; never touched elsewhere
 		coop_svclass_report(u32(span * 1000 / CPU::qpc_freq), ms_per_s_scale);
 	FlushLog();
 }

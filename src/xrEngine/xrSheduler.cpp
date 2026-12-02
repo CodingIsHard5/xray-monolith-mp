@@ -456,6 +456,7 @@ void CSheduler::Update()
 	cycles_limit = CPU::qpc_freq * u64(iCeil(psShedulerCurrent)) / 1000i64 + cycles_start;
 	struct coop_sched_registration {};   // perf/loadgen 1b: pseudo-classes for time spent outside object calls
 	const bool coop_cls = coop_svclass_on();
+	const float coop_budget = float(iCeil(psShedulerCurrent)); // the budget cycles_limit was built from
 	u64 coop_r0 = coop_cls ? CPU::QPC() : 0;
 	internal_Registration();
 	if (coop_cls)
@@ -515,7 +516,7 @@ void CSheduler::Update()
 	if (coop_cls)
 	{
 		coop_svclass_add(typeid(coop_sched_registration), CPU::QPC() - coop_r0, nullptr);
-		coop_svclass_frame(psShedulerCurrent);
+		coop_svclass_frame(coop_budget);
 	}
 	Device.Statistic->Sheduler.End();
 }
