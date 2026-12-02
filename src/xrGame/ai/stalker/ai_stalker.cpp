@@ -1533,6 +1533,7 @@ void CAI_Stalker::shedule_Update(u32 DT)
 			VERIFY(_valid(Position()));
 			// *** general stuff
 			float dt = float(DT) / 1000.f;
+			coop_lap.mark(csp_st_pre); // object handler init and NET trim, on the dead path too (CodeRabbit)
 
 			if (g_Alive())
 			{
