@@ -1,0 +1,153 @@
+-- Test-only (EnginePerf, loadgen step 1d): the stalker binder's Lua update split by function, on the co-op SERVER.
+-- Active ONLY with -coop_luaprof on the command line. Measure only: every wrapped function is called with the same
+-- arguments and returns the same values; nothing else changes. Lives in the scratch server's gamedata only.
+-- Sub-functions are timed only while a motivator_binder update is running (in_binder), so the parts belong to it.
+-- Writes one line about every 5 s (named so coop_series.sh cuts it with the COOP_SVPROF lines): "~ COOP_SVPROF_LUA: win_ms=W | key=ms/calls ... | err=N cal_us=X".
+local cl = command_line and command_line() or ""
+local on = string.find(cl, "-coop_luaprof", 1, true) ~= nil
+
+local T = {}        -- key -> { timer, acc_us (closed timers), last_us, calls, busy }
+local order = {}
+local in_binder = false
+local last_tg = nil
+local errs = 0
+local cal_us = -1
+
+local function slot(key)
+	local s = T[key]
+	if not s then
+		s = { profile_timer(), 0, 0, 0, false }
+		T[key] = s
+		order[#order + 1] = key
+	end
+	return s
+end
+
+local function total_us(s) return s[2] + s[1]:time() end
+
+local function report()
+	local tg = time_global()
+	if not last_tg then last_tg = tg return end
+	local w = tg - last_tg
+	if w < 5000 then return end
+	last_tg = tg
+	local parts = {}
+	for _, k in ipairs(order) do
+		local s = T[k]
+		local now = total_us(s)
+		parts[#parts + 1] = string.format("%s=%.3f/%d", k, (now - s[3]) / 1000 * 1000 / w, s[4])
+		s[3] = now
+		s[4] = 0
+	end
+	printf("~ COOP_SVPROF_LUA: win_ms=%d | %s | err=%d cal_us=%.3f", w, table.concat(parts, " "), errs, cal_us)
+end
+
+-- A call that raised an error leaves its timer started; the next entry finds `busy` set, closes that timer's time
+-- into acc_us, starts a fresh timer and counts one err. A truly recursive call would be counted the same way.
+-- The time of the call that raised is lost (it was still running). A binder update that raises counts 2 errs: one for
+-- the flag, one for its timer.
+local function enter(s)
+	if s[5] then
+		errs = errs + 1
+		s[2] = s[2] + s[1]:time()
+		s[1] = profile_timer()
+	end
+	s[5] = true
+	s[4] = s[4] + 1
+	s[1]:start()
+end
+
+local function leave(s, ...)
+	s[1]:stop()
+	s[5] = false
+	return ...
+end
+
+local function wrap_fn(modname, fname, key)
+	local m = rawget(_G, modname) -- rawget: never load a module early
+	if type(m) ~= "table" or type(m[fname]) ~= "function" then
+		printf("* COOP_LUAPROF: %s.%s not found, not timed", modname, fname)
+		return
+	end
+	local orig = m[fname]
+	local s = slot(key)
+	m[fname] = function(...)
+		if not in_binder then return orig(...) end
+		enter(s)
+		return leave(s, orig(...))
+	end
+end
+
+local function wrap_method(modname, clsname, mname, key)
+	local m = rawget(_G, modname)
+	local c = type(m) == "table" and m[clsname] or nil
+	if not (c and c[mname]) then
+		printf("* COOP_LUAPROF: %s.%s:%s not found, not timed", modname, clsname, mname)
+		return
+	end
+	local orig = c[mname]
+	local s = slot(key)
+	c[mname] = function(self, ...)
+		if not in_binder then return orig(self, ...) end
+		enter(s)
+		return leave(s, orig(self, ...))
+	end
+end
+
+function on_game_start()
+	if not on then return end
+	if not profile_timer then printf("* COOP_LUAPROF: profile_timer missing, off") return end
+	local xm = rawget(_G, "xr_motivator")
+	local mb = xm and xm.motivator_binder
+	if not (mb and mb.update) then printf("* COOP_LUAPROF: motivator_binder NOT found, off") return end
+
+	-- calibration: the timer cost of one wrapped call to an empty function, in us (printed, not subtracted)
+	do
+		local s = { profile_timer(), 0, 0, 0, false }
+		local nop = function() end
+		local outer = profile_timer()
+		outer:start()
+		for i = 1, 20000 do enter(s) leave(s, nop()) end
+		outer:stop()
+		cal_us = outer:time() / 20000
+	end
+
+	local s_total = slot("binder_total")
+	local real = mb.update
+	local function out(...) in_binder = false return leave(s_total, ...) end
+	mb.update = function(self, delta)
+		-- binder updates never nest (the scheduler runs one object at a time), so a set flag here means the last
+		-- update raised before `out` ran: count it and clear it. enter() repairs that update's timer the same way.
+		if in_binder then errs = errs + 1 in_binder = false end
+		report()
+		in_binder = true
+		enter(s_total)
+		return out(real(self, delta))
+	end
+
+	wrap_fn("xr_sound", "update", "sound")
+	wrap_fn("xr_meet", "process_npc_usability", "meet")
+	wrap_fn("sr_light", "check_light", "light")
+	wrap_fn("stalker_generic", "update_invulnerability", "invul")
+	wrap_fn("xr_logic", "try_switch_to_another_section", "logic_switch")
+	wrap_fn("xr_combat", "set_combat_type", "combat_type")
+	wrap_fn("ph_door", "try_to_open_door", "door_open")
+	wrap_fn("ph_door", "try_to_close_door", "door_close")
+	wrap_fn("death_manager", "decide_items_to_keep", "death_items")
+	wrap_method("state_mgr", "state_manager", "update", "state_mgr")
+	wrap_method("sim_squad_scripted", "sim_squad_scripted", "update", "squad")
+
+	-- the npc_on_update callback, timed only for that name
+	local real_send = rawget(_G, "SendScriptCallback")
+	if type(real_send) == "function" then
+		local s_cb = slot("cb_npc_on_update")
+		_G.SendScriptCallback = function(name, ...)
+			if not (in_binder and name == "npc_on_update") then return real_send(name, ...) end
+			enter(s_cb)
+			return leave(s_cb, real_send(name, ...))
+		end
+	else
+		printf("* COOP_LUAPROF: SendScriptCallback not found, not timed")
+	end
+	printf("* COOP_LUAPROF: on, %d keys, calibration %.3f us per wrapped call", #order, cal_us)
+end
