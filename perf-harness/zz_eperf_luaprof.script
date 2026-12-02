@@ -3,6 +3,10 @@
 -- arguments and returns the same values; nothing else changes. Lives in the scratch server's gamedata only.
 -- Sub-functions are timed only while a motivator_binder update is running (in_binder), so the parts belong to it.
 -- Writes one line about every 5 s (named so coop_series.sh cuts it with the COOP_SVPROF lines): "~ COOP_SVPROF_LUA: win_ms=W | key=ms/calls ... | err=N cal_us=X".
+-- Step 1e fix: this build's Lua printf fills only %s, by position (1d lost every number). Every line is now built
+-- with string.format and printed as printf("%s", line), the pattern zz_eperf_svbinder.script uses. The lines never
+-- contain "%". Calibration in-run: cal_probe, an empty overlay-local function, is called exactly 3 times inside every
+-- binder update, so each line must show cal_probe calls = 3 x binder_total calls.
 local cl = command_line and command_line() or ""
 local on = string.find(cl, "-coop_luaprof", 1, true) ~= nil
 
@@ -12,6 +16,11 @@ local in_binder = false
 local last_tg = nil
 local errs = 0
 local cal_us = -1
+local CAL_N = 3
+
+local function emit(fmt, ...)
+	printf("%s", string.format(fmt, ...))
+end
 
 local function slot(key)
 	local s = T[key]
@@ -39,7 +48,7 @@ local function report()
 		s[3] = now
 		s[4] = 0
 	end
-	printf("~ COOP_SVPROF_LUA: win_ms=%d | %s | err=%d cal_us=%.3f", w, table.concat(parts, " "), errs, cal_us)
+	emit("~ COOP_SVPROF_LUA: win_ms=%d | %s | err=%d cal_us=%.3f", w, table.concat(parts, " "), errs, cal_us)
 end
 
 -- A call that raised an error leaves its timer started; the next entry finds `busy` set, closes that timer's time
@@ -113,6 +122,8 @@ function on_game_start()
 	end
 
 	local s_total = slot("binder_total")
+	local s_cal = slot("cal_probe")
+	local cal_nop = function() end
 	local real = mb.update
 	local function out(...) in_binder = false return leave(s_total, ...) end
 	mb.update = function(self, delta)
@@ -122,6 +133,7 @@ function on_game_start()
 		report()
 		in_binder = true
 		enter(s_total)
+		for _ = 1, CAL_N do enter(s_cal) leave(s_cal, cal_nop()) end
 		return out(real(self, delta))
 	end
 
@@ -149,5 +161,5 @@ function on_game_start()
 	else
 		printf("* COOP_LUAPROF: SendScriptCallback not found, not timed")
 	end
-	printf("* COOP_LUAPROF: on, %d keys, calibration %.3f us per wrapped call", #order, cal_us)
+	emit("* COOP_LUAPROF: on, %d keys, calibration %.3f us per wrapped call, cal_probe %d per binder update", #order, cal_us, CAL_N)
 end
