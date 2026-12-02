@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1d: Objects.Update by class (measure only)
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -125,7 +126,15 @@ void CObjectList::SingleUpdate(CObject* O)
 
 	// Msg ("[%d][0x%08x]IAmNotACrowAnyMore (CObjectList::SingleUpdate)", Device.dwFrame, fast_dynamic_cast<void*>(O));
 
-	O->UpdateCL();
+	if (coop_svclass_on())
+	{
+		const std::type_info& coop_ti = typeid(*O); // read before the call, as in the scheduler split (1b)
+		const u64 coop_t0 = CPU::QPC();
+		O->UpdateCL();
+		coop_svoclass_add(coop_ti, CPU::QPC() - coop_t0, O);
+	}
+	else
+		O->UpdateCL();
 #ifdef DEBUG
 	VERIFY3(O->dbg_update_cl == Device.dwFrame, "Broken sequence of calls to 'UpdateCL'", *O->cName());
 #endif

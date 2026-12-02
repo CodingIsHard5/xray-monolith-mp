@@ -1511,6 +1511,7 @@ void CAI_Stalker::shedule_Update(u32 DT)
 
 	COOP_SVPROF(csp_st_total);
 	coop_svprof_lap coop_lap;
+	coop_svctx_scope coop_ctx(COOP_CTX_ST); // step 1d: attribute allocator time and the binder/Think probes to stalkers
 	START_PROFILE("stalker")
 		START_PROFILE("stalker/schedule_update")
 			VERIFY2(getEnabled()||PPhysicsShell(), *cName());
@@ -1569,7 +1570,10 @@ void CAI_Stalker::shedule_Update(u32 DT)
 
 				START_PROFILE("stalker/schedule_update/memory")
 					START_PROFILE("stalker/schedule_update/memory/process")
+					{
+						COOP_SVPROF(csp_m_process);
 						process_enemies();
+					}
 					STOP_PROFILE
 
 					START_PROFILE("stalker/schedule_update/memory/update")
@@ -1581,7 +1585,10 @@ void CAI_Stalker::shedule_Update(u32 DT)
 			}
 
 			START_PROFILE("stalker/schedule_update/inherited")
+			{
+				coop_svctx_scope coop_ctx_base(COOP_CTX_BASE);
 				inherited::inherited::shedule_Update(DT);
+			}
 			STOP_PROFILE
 			coop_lap.mark(csp_st_base);
 
@@ -1681,6 +1688,14 @@ void CAI_Stalker::spawn_supplies()
 
 void CAI_Stalker::Think()
 {
+	coop_svctx_scope coop_ctx_think(COOP_CTX_THINK); // step 1d
+	coop_svprof_lap coop_tlap;
+	if (coop_ctx_think.set)
+	{
+		coop_svprof_eval_reset();
+		coop_svprof_count(cspc_thinks, 1);
+	}
+	struct coop_tail { coop_svprof_lap& l; ~coop_tail() { l.mark(csp_t_move); } } coop_tail_mark = { coop_tlap };
 	START_PROFILE("stalker/schedule_update/think")
 		u32 update_delta = Device.dwTimeGlobal - m_dwLastUpdateTime;
 
@@ -1688,6 +1703,7 @@ void CAI_Stalker::Think()
 			//	try {
 			//		try {
 			brain().update(update_delta);
+			coop_tlap.mark(csp_t_brain);
 			//		}
 #ifdef DEBUG
 			//		catch (::luabind::cast_failed &message) {

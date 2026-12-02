@@ -17,6 +17,7 @@
 #include "script_game_object.h"
 #include "gameobject.h"
 #include "level.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1d probes (measure only)
 
 // comment next string when commiting
 //#define DBG_DISABLE_SCRIPTS
@@ -300,6 +301,7 @@ void CScriptBinder::shedule_Update(u32 time_delta)
 	{
 		try
 		{
+			coop_svprof_ctxcall coop_b(COOP_CTX_ST | COOP_CTX_BASE, csp_b_lua); // step 1d: stalker binder Lua (measure only)
 			m_object->shedule_Update(time_delta);
 		}
 		catch (...)

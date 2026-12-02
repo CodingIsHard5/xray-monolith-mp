@@ -20,7 +20,38 @@ static const char* s_names[csp_count] = {
 	"frame", "framemove", "wait_mt", "seqpar_main", "ds_sleep", "mt_cycle", "net_update", "sv_update", "sv_game",
 	"sv_sendgame", "sv_make", "sv_sendupd", "sv_relevance", "sv_flush", "cl_receive", "game_events", "objects",
 	"scheduler", "script_level", "physics", "st_total", "st_pre", "st_squad", "st_vision", "st_memory", "st_base",
-	"st_think", "st_touch", "st_inventory", "st_phys"};
+	"st_think", "st_touch", "st_inventory", "st_phys",
+	// step 1d, on the COOP_SVPROF2: line
+	"m_process", "m_visual", "m_sound", "m_hit", "m_misc", "m_visobj", "m_sndhitobj", "m_enemies", "m_item", "m_danger",
+	"m_find", "b_lua", "t_brain", "t_move", "t_eval", "t_eval_rep", "t_lua_act", "a_alloc", "n_clsend", "n_report"};
+static_assert(sizeof(s_names) / sizeof(s_names[0]) == csp_count, "one name per slot");
+static const int s_line2_first = csp_m_process; // slots from here on go on the second line
+
+static const char* s_cnames[cspc_count] = {"find_calls", "find_len", "evals", "eval_rep", "thinks", "allocs"};
+static std::atomic<u64> s_cnt[cspc_count];
+XRCORE_API int g_coop_svctx = 0;
+XRCORE_API int g_coop_eval_depth = 0;
+static std::vector<const void*> s_eval_seen; // game thread only
+
+void coop_svprof_count(int counter, u64 n)
+{
+	if (counter >= 0 && counter < cspc_count)
+		s_cnt[counter].fetch_add(n, std::memory_order_relaxed);
+}
+
+bool coop_svprof_eval_seen(const void* evaluator)
+{
+	for (const void* p : s_eval_seen)
+		if (p == evaluator)
+			return true;
+	s_eval_seen.push_back(evaluator);
+	return false;
+}
+
+void coop_svprof_eval_reset()
+{
+	s_eval_seen.clear();
+}
 
 int coop_svprof_parse()
 {
@@ -71,6 +102,29 @@ static bool coop_on_game_thread()
 	return GetCurrentThreadId() == s_game_tid.load(std::memory_order_relaxed);
 }
 
+bool coop_svprof_on_game_thread()
+{
+	return coop_on_game_thread();
+}
+
+// step 1d: Objects.Update time by class, same rules as the scheduler table (game thread only)
+static std::unordered_map<const std::type_info*, coop_class_acc> s_ocls;
+static std::atomic<u32> s_ocls_offthread{0};
+
+void coop_svoclass_add(const std::type_info& ti, u64 ticks, const void* obj)
+{
+	if (!coop_on_game_thread())
+	{
+		s_ocls_offthread.fetch_add(1, std::memory_order_relaxed);
+		return;
+	}
+	coop_class_acc& a = s_ocls[&ti];
+	a.ticks += ticks;
+	a.calls += 1;
+	if (obj)
+		a.objs.insert(obj);
+}
+
 void coop_svclass_add(const std::type_info& ti, u64 ticks, const void* obj)
 {
 	if (!coop_on_game_thread())
@@ -109,12 +163,24 @@ static void coop_svclass_clean_name(const char* raw, char* out, size_t cap)
 	out[i] = 0;
 }
 
+static void coop_svclass_report_table(std::unordered_map<const std::type_info*, coop_class_acc>& tbl, const char* head,
+                                      u32 win_ms, double scale);
+
 static void coop_svclass_report(u32 win_ms, double scale)
 {
+	coop_svclass_report_table(s_cls, nullptr, win_ms, scale);
+	char head[160];
+	xr_sprintf(head, "~ COOP_SVPROF_OCLASS: win_ms=%u", win_ms);
+	coop_svclass_report_table(s_ocls, head, win_ms, scale);
+}
+
+static void coop_svclass_report_table(std::unordered_map<const std::type_info*, coop_class_acc>& tbl, const char* head,
+                                      u32 win_ms, double scale)
+{
 	std::vector<std::pair<const std::type_info*, coop_class_acc*>> v;
-	v.reserve(s_cls.size());
+	v.reserve(tbl.size());
 	u64 total = 0;
-	for (auto& kv : s_cls)
+	for (auto& kv : tbl)
 	{
 		v.emplace_back(kv.first, &kv.second);
 		total += kv.second.ticks;
@@ -122,9 +188,13 @@ static void coop_svclass_report(u32 win_ms, double scale)
 	std::sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.second->ticks > b.second->ticks; });
 	std::string line;
 	char tmp[512];
-	xr_sprintf(tmp, "~ COOP_SVPROF_CLASS: win_ms=%u total=%.2f classes=%u budget_breaks=%u budget_ms_mean=%.2f frames=%u offthread=%u |",
-	           win_ms, double(total) * scale, u32(v.size()), s_cls_breaks, s_cls_frames ? s_cls_budget_sum / s_cls_frames : 0.0,
-	           s_cls_frames, s_cls_offthread.exchange(0, std::memory_order_relaxed));
+	if (!head)
+		xr_sprintf(tmp, "~ COOP_SVPROF_CLASS: win_ms=%u total=%.2f classes=%u budget_breaks=%u budget_ms_mean=%.2f frames=%u offthread=%u |",
+		           win_ms, double(total) * scale, u32(v.size()), s_cls_breaks, s_cls_frames ? s_cls_budget_sum / s_cls_frames : 0.0,
+		           s_cls_frames, s_cls_offthread.exchange(0, std::memory_order_relaxed));
+	else
+		xr_sprintf(tmp, "%s total=%.2f classes=%u offthread=%u |", head, double(total) * scale, u32(v.size()),
+		           s_ocls_offthread.exchange(0, std::memory_order_relaxed));
 	line += tmp;
 	u64 rt = 0; u32 rc = 0; u32 ro = 0;
 	for (size_t i = 0; i < v.size(); ++i)
@@ -146,8 +216,11 @@ static void coop_svclass_report(u32 win_ms, double scale)
 		xr_sprintf(tmp, " _rest=%.3f/%u/%u", double(rt) * scale, rc, ro);
 		line += tmp;
 	}
-	s_cls.clear();
-	s_cls_breaks = 0; s_cls_frames = 0; s_cls_budget_sum = 0;
+	tbl.clear();
+	if (!head)
+	{
+		s_cls_breaks = 0; s_cls_frames = 0; s_cls_budget_sum = 0;
+	}
 	Log(line.c_str()); // Log, not Msg: Msg cuts lines at 2048 characters
 }
 
@@ -171,6 +244,7 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 		{
 			g_coop_svclass = 0; // stop the class split too, and free what it holds
 			s_cls.clear();
+			s_ocls.clear();
 		}
 		return;
 	}
@@ -178,7 +252,7 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 	string4096 line;
 	int n = xr_sprintf(line, "~ COOP_SVPROF: win_ms=%u clients=%d entities=%d upd_bytes=%u |",
 	                   u32(span * 1000 / CPU::qpc_freq), clients, entities, bytes_sent);
-	for (int s = 0; s < csp_count; ++s)
+	for (int s = 0; s < s_line2_first; ++s)
 	{
 		const u64 g = s_acc[0][s].exchange(0, std::memory_order_relaxed);
 		const u64 o = s_acc[1][s].exchange(0, std::memory_order_relaxed);
@@ -189,6 +263,29 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 			                double(o) * ms_per_s_scale, oc);
 	}
 	Msg("%s", line);
+	// step 1d: the new slots and the counters on their own line (Log: no 2048 cut), so the first line is unchanged
+	{
+		std::string l2;
+		char tmp[160];
+		xr_sprintf(tmp, "~ COOP_SVPROF2: win_ms=%u |", u32(span * 1000 / CPU::qpc_freq));
+		l2 += tmp;
+		for (int s = s_line2_first; s < csp_count; ++s)
+		{
+			const u64 g = s_acc[0][s].exchange(0, std::memory_order_relaxed);
+			const u64 o = s_acc[1][s].exchange(0, std::memory_order_relaxed);
+			const u32 gc = s_calls[0][s].exchange(0, std::memory_order_relaxed);
+			const u32 oc = s_calls[1][s].exchange(0, std::memory_order_relaxed);
+			xr_sprintf(tmp, " %s=%.2f/%u o=%.2f/%u", s_names[s], double(g) * ms_per_s_scale, gc, double(o) * ms_per_s_scale, oc);
+			l2 += tmp;
+		}
+		l2 += " | counts";
+		for (int c = 0; c < cspc_count; ++c)
+		{
+			xr_sprintf(tmp, " %s=%llu", s_cnames[c], (unsigned long long)s_cnt[c].exchange(0, std::memory_order_relaxed));
+			l2 += tmp;
+		}
+		Log(l2.c_str());
+	}
 	if (coop_svclass_on() && coop_on_game_thread()) // the class table is game-thread only; never touched elsewhere
 		coop_svclass_report(u32(span * 1000 / CPU::qpc_freq), ms_per_s_scale);
 	FlushLog();

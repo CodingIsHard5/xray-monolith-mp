@@ -41,6 +41,7 @@ extern ENGINE_API bool g_dedicated_server;
 
 //Alundaio
 #include "../../xrServerEntities/script_engine.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1d probes (measure only)
 #include "script_game_object.h"
  //Alundaio
 //-Alundaio
@@ -529,7 +530,15 @@ void CVisualMemoryManager::add_visible_object(const CObject* object, float time_
 
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/find_object_by_id")
 	self = m_object;
-	J = std::find(m_objects->begin(), m_objects->end(), object_id(game_object));
+	{
+		COOP_SVPROF(m_stalker ? csp_m_find : -1); // step 1d: -1 is ignored by coop_svprof_add
+		if (m_stalker && g_coop_svprof > 0)
+		{
+			coop_svprof_count(cspc_find_calls, 1);
+			coop_svprof_count(cspc_find_len, m_objects->size());
+		}
+		J = std::find(m_objects->begin(), m_objects->end(), object_id(game_object));
+	}
 	//	STOP_PROFILE
 
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/fill")

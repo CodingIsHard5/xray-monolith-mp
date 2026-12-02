@@ -24,6 +24,7 @@
 #include "profiler.h"
 #include "agent_enemy_manager.h"
 #include "script_game_object.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1d probes (measure only)
 
 CMemoryManager::CMemoryManager(CEntityAlive* entity_alive, CSound_UserDataVisitor* visitor)
 {
@@ -123,9 +124,13 @@ void CMemoryManager::update_enemies(const bool& registered_in_combat)
 void CMemoryManager::update(float time_delta)
 {
 	START_PROFILE("Memory Manager")
+		coop_svprof_lap coop_mlap(m_stalker != nullptr); // step 1d: stalker memory laps (measure only)
 		visual().update(time_delta);
+		coop_mlap.mark(csp_m_visual);
 		sound().update();
+		coop_mlap.mark(csp_m_sound);
 		hit().update();
+		coop_mlap.mark(csp_m_hit);
 
 		bool registered_in_combat = false;
 		if (m_stalker)
@@ -134,16 +139,22 @@ void CMemoryManager::update(float time_delta)
 		// update enemies and items
 		enemy().reset();
 		item().reset();
+		coop_mlap.mark(csp_m_misc);
 
 		if (visual().enabled())
 			update(visual().objects(), true);
+		coop_mlap.mark(csp_m_visobj);
 
 		update(sound().objects(), registered_in_combat ? true : false);
 		update(hit().objects(), registered_in_combat ? true : false);
+		coop_mlap.mark(csp_m_sndhitobj);
 
 		update_enemies(registered_in_combat);
+		coop_mlap.mark(csp_m_enemies);
 		item().update();
+		coop_mlap.mark(csp_m_item);
 		danger().update();
+		coop_mlap.mark(csp_m_danger);
 
 	STOP_PROFILE
 }

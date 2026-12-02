@@ -11,6 +11,7 @@
 #include "script_game_object.h"
 #include "ai_space.h"
 #include "script_engine.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1d probes (measure only)
 
 void CScriptActionWrapper::setup(CScriptGameObject* object, CPropertyStorage* storage)
 {
@@ -24,6 +25,7 @@ void CScriptActionWrapper::setup_static(CScriptActionBase* action, CScriptGameOb
 
 void CScriptActionWrapper::initialize()
 {
+	coop_svprof_ctxcall coop_a(COOP_CTX_ST | COOP_CTX_THINK, csp_t_lua_act); // step 1d (measure only)
 	::luabind::call_member<void>(this, "initialize");
 }
 
@@ -34,6 +36,7 @@ void CScriptActionWrapper::initialize_static(CScriptActionBase* action)
 
 void CScriptActionWrapper::execute()
 {
+	coop_svprof_ctxcall coop_a(COOP_CTX_ST | COOP_CTX_THINK, csp_t_lua_act); // step 1d (measure only)
 	::luabind::call_member<void>(this, "execute");
 }
 
@@ -44,6 +47,7 @@ void CScriptActionWrapper::execute_static(CScriptActionBase* action)
 
 void CScriptActionWrapper::finalize()
 {
+	coop_svprof_ctxcall coop_a(COOP_CTX_ST | COOP_CTX_THINK, csp_t_lua_act); // step 1d (measure only)
 	::luabind::call_member<void>(this, "finalize");
 }
 

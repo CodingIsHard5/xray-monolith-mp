@@ -3,6 +3,7 @@
 
 #include "xrMemory_align.h"
 #include "xrMemory_pure.h"
+#include "coop_svprof.h"	// perf/loadgen step 1d: allocator time inside stalker updates (measure only)
 #include "coop_pool.h"		// §6c: the ownership discriminator guarding mem_free/mem_realloc
 
 #ifndef __BORLANDC__
@@ -998,6 +999,7 @@ void* xrMemory::mem_alloc(size_t size
 )
 {
 	stat_calls++;
+	coop_svprof_allocprobe coop_ap;
 
 #ifdef PURE_ALLOC
 	if (g_use_pure_alloc)
@@ -1087,6 +1089,7 @@ void* xrMemory::mem_alloc(size_t size
 void xrMemory::mem_free(void* P)
 {
 	stat_calls++;
+	coop_svprof_allocprobe coop_ap;
 
 	// §6c SAFETY NET, and it must be the FIRST thing done with P. A pooled block carries no
 	// xrMemory header, so `get_header(P)` below would read the byte in front of it -- which belongs
@@ -1160,6 +1163,7 @@ void* xrMemory::mem_realloc(void* P, size_t size
 )
 {
 	stat_calls++;
+	coop_svprof_allocprobe coop_ap;
 
 	if (0 == P)
 	{

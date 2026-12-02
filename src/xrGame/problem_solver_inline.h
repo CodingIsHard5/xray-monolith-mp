@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1d: evaluator probe (measure only)
 
 #define TEMPLATE_SPECIALIZATION template<\
 	typename _operator_condition,\
@@ -209,7 +210,13 @@ IC void CProblemSolverAbstract::evaluate_condition(typename xr_vector<COperatorC
                                                    const _condition_type& condition_id) const
 {
 	size_t index = I - m_current_state.conditions().begin();
-	m_current_state.add_condition(I, COperatorCondition(condition_id, evaluator(condition_id)->evaluate()));
+	const auto coop_ev = evaluator(condition_id);
+	decltype(coop_ev->evaluate()) coop_value;
+	{
+		coop_svprof_ctxcall coop_e(COOP_CTX_ST | COOP_CTX_THINK, csp_t_eval, coop_ev); // step 1d (measure only)
+		coop_value = coop_ev->evaluate();
+	}
+	m_current_state.add_condition(I, COperatorCondition(condition_id, coop_value));
 	I = m_current_state.conditions().begin() + index;
 	E = m_current_state.conditions().end();
 }

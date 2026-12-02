@@ -362,7 +362,10 @@ void CLevel::net_Update()
 	{
 		// If we have enought bandwidth - replicate client data on to server
 		Device.Statistic->netClient2.Begin();
-		ClientSend();
+		{
+			COOP_SVPROF(csp_n_clsend); // step 1d
+			ClientSend();
+		}
 		Device.Statistic->netClient2.End();
 	}
 	// If server - perform server-update
@@ -376,7 +379,10 @@ void CLevel::net_Update()
 	if (Server && OnServer() && !coop_thin_client)
 	{
 		Device.Statistic->netServer.Begin();
-		coop_svprof_report(int(Server->GetClientsCount()), int(Server->GetEntitiesNum()), Server->GetLastUpdatesSize());
+		{
+			COOP_SVPROF(csp_n_report); // step 1d: the report's own cost (lands in the next window)
+			coop_svprof_report(int(Server->GetClientsCount()), int(Server->GetEntitiesNum()), Server->GetLastUpdatesSize());
+		}
 		Server->Update();
 		Device.Statistic->netServer.End();
 	}

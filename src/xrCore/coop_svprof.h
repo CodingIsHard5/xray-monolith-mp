@@ -38,6 +38,28 @@ enum ECoopSvProfSlot
 	csp_st_touch,       // feel_touch_update + NET push
 	csp_st_inventory,   // UpdateInventoryOwner
 	csp_st_phys,        // physics support tail
+	// step 1d (reported on a second line, COOP_SVPROF2:). Stalker-only unless said otherwise. Laps add up to their parent;
+	// "nested" slots are inside another slot and are not part of any sum.
+	csp_m_process,      // st_memory: process_enemies
+	csp_m_visual,       // st_memory: memory().update -> visual().update
+	csp_m_sound,        //   sound().update
+	csp_m_hit,          //   hit().update
+	csp_m_misc,         //   combat registration check, enemy/item reset
+	csp_m_visobj,       //   update(visual().objects())
+	csp_m_sndhitobj,    //   update(sound objects) + update(hit objects)
+	csp_m_enemies,      //   update_enemies
+	csp_m_item,         //   item().update
+	csp_m_danger,       //   danger().update
+	csp_m_find,         // nested in m_visual: std::find over the squad's visible list (add_visible_object)
+	csp_b_lua,          // nested in st_base: the Lua binder update call (CScriptBinder::shedule_Update)
+	csp_t_brain,        // st_think: brain().update
+	csp_t_move,         // st_think: movement().update and the rest of Think
+	csp_t_eval,         // nested in st_think: GOAP evaluator calls from the problem solver (outermost only)
+	csp_t_eval_rep,     // nested in t_eval: evaluations of an evaluator already evaluated in this Think
+	csp_t_lua_act,      // nested in st_think: Lua action initialize/execute/finalize (outermost only)
+	csp_a_alloc,        // nested in st_total: xrMemory alloc/free/realloc inside a stalker update (game thread)
+	csp_n_clsend,       // nested in net_update: CLevel::ClientSend (not stalker-only)
+	csp_n_report,       // nested in net_update: coop_svprof_report itself (not stalker-only)
 	csp_count
 };
 
@@ -48,6 +70,109 @@ XRCORE_API void coop_svprof_set_game_thread(); // the thread that calls this is 
 // Writes one line when 5 s have passed since the last; clients/entities are the caller's counts (or -1).
 XRCORE_API void coop_svprof_report(int clients, int entities, u32 bytes_sent); // bytes: last update pass, per client
 
+// Step 1d: counters (printed on the COOP_SVPROF2: line) and a game-thread context, set only while profiling is on.
+enum ECoopSvProfCount
+{
+	cspc_find_calls = 0, // add_visible_object std::find calls (stalker)
+	cspc_find_len,       // summed squad visible-list length at those calls
+	cspc_evals,          // solver evaluator calls in stalker Think (outermost)
+	cspc_eval_rep,       // of which repeats of an evaluator already evaluated in that Think
+	cspc_thinks,         // stalker Think calls
+	cspc_allocs,         // xrMemory alloc/free/realloc calls inside a stalker update (game thread)
+	cspc_count
+};
+enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4 };
+XRCORE_API extern int g_coop_svctx;               // context bits; written by the game thread only, 0 when profiling is off
+XRCORE_API void coop_svprof_count(int counter, u64 n);
+XRCORE_API bool coop_svprof_on_game_thread();
+XRCORE_API bool coop_svprof_eval_seen(const void* evaluator); // true if already seen in this Think; records it
+XRCORE_API void coop_svprof_eval_reset();          // at the start of each stalker Think
+XRCORE_API extern int g_coop_eval_depth;           // nesting depth of timed evaluator / Lua action calls (game thread)
+
+// Sets context bits for the scope (game thread, profiling on); restores the previous bits on exit.
+struct coop_svctx_scope
+{
+	int prev;
+	bool set;
+	explicit coop_svctx_scope(int bits) : prev(g_coop_svctx), set(false)
+	{
+		if (g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0))
+		{
+			set = true;
+			g_coop_svctx = prev | bits;
+		}
+	}
+	~coop_svctx_scope()
+	{
+		if (set)
+			g_coop_svctx = prev;
+	}
+	coop_svctx_scope(const coop_svctx_scope&) = delete;
+	coop_svctx_scope& operator=(const coop_svctx_scope&) = delete;
+};
+
+// Times a scope into `slot` only when every bit of `need` is set in the context and this is the outermost such call
+// on the game thread (g_coop_eval_depth). Used for evaluators and Lua actions; `rep_key` (optional) marks a repeat.
+struct coop_svprof_ctxcall
+{
+	u64 t0;
+	int slot;
+	bool counted, rep;
+	coop_svprof_ctxcall(int need, int s, const void* rep_key = nullptr) : t0(0), slot(s), counted(false), rep(false)
+	{
+		if ((g_coop_svctx & need) != need || !coop_svprof_on_game_thread())
+			return;
+		counted = true;
+		if (g_coop_eval_depth++ == 0)
+		{
+			if (rep_key)
+			{
+				rep = coop_svprof_eval_seen(rep_key);
+				coop_svprof_count(cspc_evals, 1);
+				if (rep)
+					coop_svprof_count(cspc_eval_rep, 1);
+			}
+			t0 = CPU::QPC();
+		}
+	}
+	~coop_svprof_ctxcall()
+	{
+		if (!counted)
+			return;
+		--g_coop_eval_depth;
+		if (t0)
+		{
+			const u64 dt = CPU::QPC() - t0;
+			coop_svprof_add(slot, dt);
+			if (rep)
+				coop_svprof_add(csp_t_eval_rep, dt);
+		}
+	}
+	coop_svprof_ctxcall(const coop_svprof_ctxcall&) = delete;
+	coop_svprof_ctxcall& operator=(const coop_svprof_ctxcall&) = delete;
+};
+
+// Allocator probe: times an xrMemory call when the game thread is inside a stalker update.
+struct coop_svprof_allocprobe
+{
+	u64 t0;
+	coop_svprof_allocprobe() : t0(0)
+	{
+		if (g_coop_svctx && coop_svprof_on_game_thread())
+			t0 = CPU::QPC();
+	}
+	~coop_svprof_allocprobe()
+	{
+		if (t0)
+		{
+			coop_svprof_add(csp_a_alloc, CPU::QPC() - t0);
+			coop_svprof_count(cspc_allocs, 1);
+		}
+	}
+	coop_svprof_allocprobe(const coop_svprof_allocprobe&) = delete;
+	coop_svprof_allocprobe& operator=(const coop_svprof_allocprobe&) = delete;
+};
+
 // Step 1b (-coop_svclass, needs -coop_svprof): the scheduler's time split by the dynamic class of each scheduled
 // object. Game thread only; calls from another thread are counted, not timed. Measure only.
 #include <typeinfo>
@@ -56,6 +181,7 @@ XRCORE_API int  coop_svclass_parse();           // on only when -coop_svclass an
 XRCORE_API void coop_svclass_add(const std::type_info& ti, u64 ticks, const void* obj); // obj is a key, never read
 XRCORE_API void coop_svclass_budget_break();    // the scheduler stopped a step on its time budget
 XRCORE_API void coop_svclass_frame(float budget_ms); // once per Sheduler.Update: the budget it ran under
+XRCORE_API void coop_svoclass_add(const std::type_info& ti, u64 ticks, const void* obj); // step 1d: Objects.Update (UpdateCL)
 inline bool coop_svclass_on() { return g_coop_svclass > 0 || (g_coop_svclass < 0 && coop_svclass_parse() > 0); }
 
 struct coop_svprof_scope
@@ -81,7 +207,7 @@ struct coop_svprof_lap
 {
 	bool on;
 	u64 t;
-	coop_svprof_lap() : on(g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0)), t(0)
+	explicit coop_svprof_lap(bool enable = true) : on(enable && (g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0))), t(0)
 	{
 		if (on)
 			t = CPU::QPC();
