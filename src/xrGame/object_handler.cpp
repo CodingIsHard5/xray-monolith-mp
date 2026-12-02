@@ -8,6 +8,7 @@
 
 #include "pch_script.h"
 #include "object_handler.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1f: best_weapon probe (measure only)
 #include "object_handler_space.h"
 #include "object_handler_planner.h"
 #include "ai_monster_space.h"
@@ -134,7 +135,17 @@ CInventoryItem* CObjectHandler::best_weapon() const
 	if (!planner().object().g_Alive())
 		return (0);
 
-	planner().object().update_best_item_info();
+	{
+		// step 1f (measure only): best_weapon's cost inside a stalker update, split by base chain / elsewhere. The
+		// context bit lets update_best_item_info count its entries from here (calibration: bw_ubi == bw_calls).
+		const int coop_c = g_coop_svctx.load(std::memory_order_relaxed);
+		const bool coop_on = (coop_c & COOP_CTX_ST) && !(coop_c & COOP_CTX_BW) && coop_svprof_on_game_thread();
+		coop_svctx_scope coop_cx(coop_on ? COOP_CTX_BW : 0);
+		coop_svprof_scope coop_t(coop_on ? ((coop_c & COOP_CTX_BASE) ? csp_bw_b : csp_bw_o) : -1);
+		if (coop_on)
+			coop_svprof_count(cspc_bw_calls, 1);
+		planner().object().update_best_item_info();
+	}
 	return (planner().object().m_best_item_to_kill);
 }
 

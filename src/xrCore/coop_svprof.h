@@ -69,6 +69,14 @@ enum ECoopSvProfSlot
 	csp_n_send,         // nested in n_clsend: Send() of each M_UPDATE packet (loopback to OnMessageSync)
 	csp_n_lockwait,     // nested in n_send on the game thread: xrServer::OnMessageSync waiting for csMessage
 	csp_n_import,       // nested in n_send on the game thread: xrServer Process_update (M_UPDATE import)
+	// step 1f, planners inside a stalker update. _t: in Think (the brain and its sub-planners); _b: in the base chain
+	// (the Lua binder, i.e. state_mgr). Outermost planner call only. Measure only.
+	csp_p_act_t,        // CProblemSolver::actual(): the per-update re-check loop over the cached conditions
+	csp_p_act_b,
+	csp_p_srch_t,       // CProblemSolver::solve(): the search, when actual() failed (includes its evaluator calls)
+	csp_p_srch_b,
+	csp_bw_b,           // CObjectHandler::best_weapon past its alive check, in the base chain (state_mgr)
+	csp_bw_o,           //   the same, anywhere else in a stalker update
 	csp_count
 };
 
@@ -96,9 +104,21 @@ enum ECoopSvProfCount
 	cspc_exp_parented,   // of which have a parent (inventory items)
 	cspc_exp_bytes,      // bytes of M_UPDATE packets sent by ClientSend
 	cspc_facelog,        // strstr(Core.Params, "-xrnet_facelog") calls in CCustomMonster (both sites)
+	cspc_p_upd_t,        // CPlanner::update calls (Think / base chain)
+	cspc_p_upd_b,
+	cspc_p_pass_t,       // of which actual() held (no search)
+	cspc_p_pass_b,
+	cspc_p_search_t,     // of which a search ran: must equal p_upd - p_pass (calibration)
+	cspc_p_search_b,
+	cspc_p_aev_t,        // evaluate() calls made by the actual() loop
+	cspc_p_aev_b,
+	cspc_p_sev_t,        // evaluate() calls made by searches (evaluate_condition)
+	cspc_p_sev_b,
+	cspc_bw_calls,       // best_weapon calls past the alive check (any stalker context)
+	cspc_bw_ubi,         // CAI_Stalker::update_best_item_info entries from those calls: must equal bw_calls (calibration)
 	cspc_count
 };
-enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4, COOP_CTX_WXFORM = 8 };
+enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4, COOP_CTX_WXFORM = 8, COOP_CTX_BW = 16 };
 inline bool coop_svprof_on() { return g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0); }
 // Context bits; written by the game thread only, 0 when profiling is off. Atomic (relaxed) because the allocator probe
 // reads it from every thread (CodeRabbit: a plain int read there was a data race).
@@ -109,6 +129,26 @@ XRCORE_API bool coop_svprof_on_game_thread();
 XRCORE_API bool coop_svprof_eval_seen(const void* evaluator); // true if already seen in this Think; records it
 XRCORE_API void coop_svprof_eval_reset();          // at the start of each stalker Think
 XRCORE_API extern int g_coop_eval_depth;           // nesting depth of timed evaluator / Lua action calls (game thread)
+
+// Step 1f: which planner context the game thread is in. 0 = stalker Think, 1 = stalker base chain (the binder),
+// -1 = neither, another thread, or profiling off (the bits are 0 then). Think wins if both are set.
+inline int coop_svprof_pctx()
+{
+	const int c = g_coop_svctx.load(std::memory_order_relaxed);
+	if (!(c & COOP_CTX_ST) || !(c & (COOP_CTX_THINK | COOP_CTX_BASE)) || !coop_svprof_on_game_thread())
+		return -1;
+	return (c & COOP_CTX_THINK) ? 0 : 1;
+}
+XRCORE_API extern int g_coop_planner_depth; // nesting depth of timed planner sections (game thread only)
+// RAII so an exception thrown through a planner section (a Lua error in an evaluator) cannot leave the depth raised.
+struct coop_planner_depth_guard
+{
+	bool on;
+	explicit coop_planner_depth_guard(bool b) : on(b) { if (on) ++g_coop_planner_depth; }
+	~coop_planner_depth_guard() { if (on) --g_coop_planner_depth; }
+	coop_planner_depth_guard(const coop_planner_depth_guard&) = delete;
+	coop_planner_depth_guard& operator=(const coop_planner_depth_guard&) = delete;
+};
 
 // Sets context bits for the scope (game thread, profiling on); restores the previous bits on exit.
 struct coop_svctx_scope

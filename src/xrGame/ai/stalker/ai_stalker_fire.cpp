@@ -8,6 +8,7 @@
 
 #include "pch_script.h"
 #include "ai_stalker.h"
+#include "../../../xrCore/coop_svprof.h" // perf/loadgen step 1f: best_weapon calibration count (measure only)
 #include "ai_stalker_impl.h"
 #include "../../script_entity_action.h"
 #include "../../inventory.h"
@@ -461,6 +462,8 @@ void CAI_Stalker::OnItemDrop(CInventoryItem* inventory_item, bool just_before_de
 
 void CAI_Stalker::update_best_item_info()
 {
+	if (g_coop_svctx.load(std::memory_order_relaxed) & COOP_CTX_BW) // step 1f (measure only)
+		coop_svprof_count(cspc_bw_ubi, 1);
 	if (m_bTrading || !m_can_select_weapon)
 		return;
 

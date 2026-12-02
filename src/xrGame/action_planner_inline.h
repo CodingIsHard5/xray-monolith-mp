@@ -63,9 +63,17 @@ IC _object_type&CPlanner::object() const
 	return (*m_object);
 }
 
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1f: planner update count (measure only)
+
 TEMPLATE_SPECIALIZATION
 void CPlanner::update()
 {
+	{
+		// step 1f (measure only): planner updates per context; counted where solve() counts pass/search (outermost only)
+		const int coop_pc = coop_svprof_pctx();
+		if (coop_pc >= 0 && g_coop_planner_depth == 0)
+			coop_svprof_count(cspc_p_upd_t + coop_pc, 1);
+	}
 	m_solving = true;
 	solve();
 	m_solving = false;

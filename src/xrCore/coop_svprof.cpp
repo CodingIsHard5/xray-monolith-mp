@@ -24,12 +24,15 @@ static const char* s_names[csp_count] = {
 	// step 1d, on the COOP_SVPROF2: line
 	"m_process", "m_visual", "m_sound", "m_hit", "m_misc", "m_visobj", "m_sndhitobj", "m_enemies", "m_item", "m_danger",
 	"m_find", "b_lua", "t_brain", "t_move", "t_eval", "t_eval_rep", "t_lua_act", "a_alloc", "n_clsend", "n_report",
-	"w_xform", "w_calc", "w_fresh", "k_calc", "n_export", "n_send", "n_lockwait", "n_import"};
+	"w_xform", "w_calc", "w_fresh", "k_calc", "n_export", "n_send", "n_lockwait", "n_import",
+	"p_act_t", "p_act_b", "p_srch_t", "p_srch_b", "bw_b", "bw_o"};
 static_assert(sizeof(s_names) / sizeof(s_names[0]) == csp_count, "one name per slot");
 static const int s_line2_first = csp_m_process; // slots from here on go on the second line
 
 static const char* s_cnames[cspc_count] = {"find_calls", "find_len", "evals", "eval_rep", "thinks", "allocs",
-	"w_calcs", "k_wx", "w_fresh", "exp_objs", "exp_parented", "exp_bytes", "facelog"};
+	"w_calcs", "k_wx", "w_fresh", "exp_objs", "exp_parented", "exp_bytes", "facelog",
+	"p_upd_t", "p_upd_b", "p_pass_t", "p_pass_b", "p_search_t", "p_search_b", "p_aev_t", "p_aev_b", "p_sev_t", "p_sev_b",
+	"bw_calls", "bw_ubi"};
 static_assert(sizeof(s_cnames) / sizeof(s_cnames[0]) == cspc_count, "one name per counter");
 
 // step 1f: the cost of one strstr(Core.Params, "-xrnet_facelog"), in picoseconds, measured three times on the game
@@ -52,6 +55,7 @@ static void coop_facelog_bench()
 static std::atomic<u64> s_cnt[cspc_count];
 XRCORE_API std::atomic<int> g_coop_svctx{0};
 XRCORE_API int g_coop_eval_depth = 0;
+XRCORE_API int g_coop_planner_depth = 0;
 static std::vector<const void*> s_eval_seen; // game thread only
 
 void coop_svprof_count(int counter, u64 n)

@@ -82,16 +82,32 @@ IC bool CProblemSolverAbstract::actual() const
 	xr_vector<COperatorCondition>::const_iterator E = current_state().conditions().end();
 	EVALUATORS::const_iterator i = evaluators().begin();
 	EVALUATORS::const_iterator e = evaluators().end();
-	for (; I != E; ++I)
+	// step 1f (measure only): time the re-check loop and count its evaluate() calls, per planner context, outermost
+	// planner section only. The loop itself is unchanged.
+	const int coop_pc = coop_svprof_pctx();
+	const bool coop_outer = coop_pc >= 0 && g_coop_planner_depth == 0;
+	u64 coop_n = 0;
+	bool coop_result = true;
 	{
-		if ((*i).first < (*I).condition())
-			i = std::lower_bound(i, e, (*I).condition(), evaluators().value_comp());
-		VERIFY(i != e);
-		VERIFY((*i).first == (*I).condition());
-		if ((*i).second->evaluate() != (*I).value())
-			return (false);
+		coop_planner_depth_guard coop_dg(coop_pc >= 0);
+		coop_svprof_scope coop_t(coop_outer ? csp_p_act_t + coop_pc : -1);
+		for (; I != E; ++I)
+		{
+			if ((*i).first < (*I).condition())
+				i = std::lower_bound(i, e, (*I).condition(), evaluators().value_comp());
+			VERIFY(i != e);
+			VERIFY((*i).first == (*I).condition());
+			++coop_n;
+			if ((*i).second->evaluate() != (*I).value())
+			{
+				coop_result = false;
+				break;
+			}
+		}
 	}
-	return (true);
+	if (coop_outer)
+		coop_svprof_count(cspc_p_aev_t + coop_pc, coop_n);
+	return (coop_result);
 }
 
 TEMPLATE_SPECIALIZATION
@@ -214,6 +230,11 @@ IC void CProblemSolverAbstract::evaluate_condition(typename xr_vector<COperatorC
 	decltype(coop_ev->evaluate()) coop_value;
 	{
 		coop_svprof_ctxcall coop_e(COOP_CTX_ST | COOP_CTX_THINK, csp_t_eval, coop_ev); // step 1d (measure only)
+		{
+			const int coop_pc = coop_svprof_pctx(); // step 1f (measure only): search evaluations per planner context
+			if (coop_pc >= 0 && g_coop_planner_depth == 1)
+				coop_svprof_count(cspc_p_sev_t + coop_pc, 1);
+		}
 		coop_value = coop_ev->evaluate();
 	}
 	m_current_state.add_condition(I, COperatorCondition(condition_id, coop_value));
@@ -387,8 +408,19 @@ IC void CProblemSolverAbstract::solve()
 #ifndef AI_COMPILER
 	m_solution_changed = false;
 
+	// step 1f (measure only): count updates that pass the re-check and those that search; time the search
+	const int coop_pc = coop_svprof_pctx();
+	const bool coop_outer = coop_pc >= 0 && g_coop_planner_depth == 0;
 	if (actual())
+	{
+		if (coop_outer)
+			coop_svprof_count(cspc_p_pass_t + coop_pc, 1);
 		return;
+	}
+	if (coop_outer)
+		coop_svprof_count(cspc_p_search_t + coop_pc, 1);
+	coop_planner_depth_guard coop_dg(coop_pc >= 0);
+	coop_svprof_scope coop_st(coop_outer ? csp_p_srch_t + coop_pc : -1);
 
 	m_actuality = true;
 	m_solution_changed = true;
