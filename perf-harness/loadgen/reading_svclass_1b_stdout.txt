@@ -1,0 +1,125 @@
+== out/coop_cl1
+   start 2026-12-02 03:47:25 load 2.35 2.89 3.86 tag=cl1 flags=-coop_svprof -coop_svclass bin=bin_svclass exe_sha256=9647323ea4254666762ac96ddce78cf0ad469a8c5a7006c9edd3229b068e6927
+   SUM check: class total / scheduler slot per window (must lie in 0.95..1.05); off-thread calls (must be 0)
+   n0a: scheduler   22.17  classes   21.19  ratio 0.956  offthread 0  budget breaks 68 in 24 lines, mean budget 3.5 ms  _rest present  ok
+   n0b: scheduler   21.64  classes   20.64  ratio 0.954  offthread 0  budget breaks 27 in 24 lines, mean budget 3.2 ms  _rest present  ok
+   n1: scheduler   41.78  classes   40.64  ratio 0.973  offthread 0  budget breaks 106 in 24 lines, mean budget 3.6 ms  _rest present  ok
+   n2: scheduler   63.45  classes   62.25  ratio 0.981  offthread 0  budget breaks 280 in 24 lines, mean budget 3.9 ms  _rest present  ok
+   n4: scheduler   73.25  classes   71.88  ratio 0.981  offthread 0  budget breaks 296 in 24 lines, mean budget 3.9 ms  _rest present  ok
+   n8: scheduler  109.07  classes  107.19  ratio 0.983  offthread 0  budget breaks 526 in 24 lines, mean budget 4.0 ms  _rest present  ok
+== out/coop_cl2
+   start 2026-12-02 04:05:10 load 1.86 1.79 2.22 tag=cl2 flags=-coop_svprof -coop_svclass bin=bin_svclass exe_sha256=9647323ea4254666762ac96ddce78cf0ad469a8c5a7006c9edd3229b068e6927
+   SUM check: class total / scheduler slot per window (must lie in 0.95..1.05); off-thread calls (must be 0)
+   n0a: scheduler   20.79  classes   19.85  ratio 0.955  offthread 0  budget breaks 54 in 24 lines, mean budget 3.4 ms  _rest present  ok
+   n0b: scheduler   22.08  classes   21.14  ratio 0.957  offthread 0  budget breaks 46 in 24 lines, mean budget 3.4 ms  _rest present  ok
+   n1: scheduler   38.85  classes   37.73  ratio 0.971  offthread 0  budget breaks 91 in 24 lines, mean budget 3.6 ms  _rest present  ok
+   n2: scheduler   54.82  classes   53.59  ratio 0.978  offthread 0  budget breaks 236 in 24 lines, mean budget 3.9 ms  _rest present  ok
+   n4: scheduler   64.46  classes   63.09  ratio 0.979  offthread 0  budget breaks 304 in 24 lines, mean budget 3.9 ms  _rest present  ok
+   n8: scheduler   85.03  classes   83.27  ratio 0.979  offthread 0  budget breaks 410 in 24 lines, mean budget 4.0 ms  _rest present  ok
+== per class (top 30 by ms/s at n8, mean of boots): group, ms/s per window per boot, slope per player, distinct objects n0 -> n8, calls per 5 s at n8
+   CAI_Stalker                        npc                slope  9.391 /  7.233
+      boot1 ms/s   11.54   10.89   26.53   38.72   49.78   86.34   objs   12.0 ->   47.1   calls n8   579.0
+      boot2 ms/s   10.91   11.86   24.90   36.23   46.80   69.25   objs   12.0 ->   45.5   calls n8   510.1
+   CTushkano                          npc                slope  0.582 /  0.192
+      boot1 ms/s    0.00    0.00    0.22    3.68    3.79    4.65   objs    0.0 ->    3.0   calls n8    23.8
+      boot2 ms/s    0.00    0.00    0.24    1.92    1.82    1.54   objs    0.0 ->    3.0   calls n8    23.6
+   CAI_Flesh                          npc                slope  0.309 /  0.130
+      boot1 ms/s    0.44    0.33    0.37    1.16    2.65    2.86   objs    1.0 ->    2.0   calls n8    15.8
+      boot2 ms/s    0.29    0.16    0.19    0.53    0.61    1.26   objs    1.0 ->    2.0   calls n8    15.8
+   CActor                             actor              slope  0.119 /  0.121
+      boot1 ms/s    0.80    0.77    1.07    1.18    1.33    1.74   objs    1.0 ->    9.0   calls n8  4019.2
+      boot2 ms/s    0.75    0.75    1.08    1.20    1.32    1.72   objs    1.0 ->    9.0   calls n8  4021.5
+   CSmartZone                         world              slope  0.043 /  0.022
+      boot1 ms/s    1.16    1.03    1.04    1.01    1.02    1.44   objs   21.0 ->   21.0   calls n8   107.9
+      boot2 ms/s    0.90    0.91    1.03    1.10    1.20    1.08   objs   21.0 ->   21.0   calls n8   107.9
+   CCat                               npc                slope  0.080 / -0.024
+      boot1 ms/s    0.93    0.92    1.76    2.37    1.25    1.56   objs    5.0 ->    5.0   calls n8    39.5
+      boot2 ms/s    0.86    1.17    1.06    1.42    0.60    0.82   objs    5.0 ->    7.0   calls n8    55.1
+   CFoodItem                          item               slope  0.067 /  0.060
+      boot1 ms/s    0.56    0.58    0.67    0.71    0.97    1.11   objs  606.0 ->  632.0   calls n8  4825.1
+      boot2 ms/s    0.54    0.57    0.67    0.79    0.82    1.04   objs  602.0 ->  629.0   calls n8  4811.5
+   CAI_Trader                         npc                slope  0.006 /  0.006
+      boot1 ms/s    0.94    0.95    0.95    0.93    0.97    0.99   objs    1.0 ->    1.0   calls n8     2.8
+      boot2 ms/s    0.93    0.95    0.95    0.95    0.95    0.99   objs    1.0 ->    1.0   calls n8     2.9
+   CDestroyablePhysicsObject          world              slope  0.013 / -0.001
+      boot1 ms/s    0.61    0.65    0.60    0.59    0.79    0.73   objs   90.0 ->   89.0   calls n8   442.0
+      boot2 ms/s    0.58    0.75    0.62    0.68    0.62    0.66   objs   90.0 ->   89.0   calls n8   442.0
+   CAI_Dog                            npc                slope  0.139 /  0.028
+      boot1 ms/s    0.00    0.00    1.25    1.51    1.59    1.11   objs    0.0 ->    4.0   calls n8    31.6
+      boot2 ms/s    0.00    0.00    1.86    0.98    0.23    0.22   objs    0.0 ->    4.0   calls n8    31.5
+   CAI_Boar                           npc                slope -0.053 / -0.015
+      boot1 ms/s    1.07    0.84    2.64    4.72    3.28    0.53   objs    2.0 ->    3.0   calls n8    24.8
+      boot2 ms/s    1.03    0.79    1.67    2.55    3.64    0.79   objs    2.0 ->    3.0   calls n8    29.3
+   CScriptZone                        other              slope  0.013 /  0.012
+      boot1 ms/s    0.53    0.54    0.53    0.53    0.54    0.64   objs   73.0 ->   73.0   calls n8   383.8
+      boot2 ms/s    0.51    0.52    0.55    0.58    0.56    0.61   objs   73.0 ->   73.0   calls n8   383.8
+   CMosquitoBald                      world              slope -0.001 /  0.009
+      boot1 ms/s    0.57    0.73    0.53    0.52    0.54    0.64   objs  116.0 ->  116.0   calls n8   578.3
+      boot2 ms/s    0.51    0.54    0.55    0.59    0.57    0.60   objs  120.0 ->  120.0   calls n8   598.2
+   CElectricBall                      other              slope -0.013 /  0.029
+      boot1 ms/s    0.32    0.66    0.37    0.34    0.33    0.38   objs   14.0 ->   14.0   calls n8   131.2
+      boot2 ms/s    0.33    0.32    0.33    0.33    0.35    0.55   objs   14.0 ->   14.0   calls n8   131.5
+   CPhysicObject                      world              slope  0.047 /  0.017
+      boot1 ms/s    0.09    0.09    0.10    0.11    0.14    0.47   objs    7.0 ->   15.0   calls n8    74.4
+      boot2 ms/s    0.09    0.09    0.11    0.30    0.15    0.23   objs    7.0 ->   15.0   calls n8    74.4
+   CInventoryItemObject               item               slope  0.005 /  0.005
+      boot1 ms/s    0.22    0.23    0.23    0.23    0.23    0.27   objs  420.6 ->  422.6   calls n8  2094.4
+      boot2 ms/s    0.21    0.21    0.22    0.41    0.22    0.24   objs  413.0 ->  417.2   calls n8  2067.4
+   CInventoryBox                      world              slope  0.003 / -0.005
+      boot1 ms/s    0.22    0.22    0.22    0.20    0.21    0.25   objs   29.0 ->   29.0   calls n8   149.4
+      boot2 ms/s    0.21    0.34    0.21    0.23    0.22    0.23   objs   29.0 ->   29.0   calls n8   149.5
+   CZombie                            npc                slope -0.007 / -0.010
+      boot1 ms/s    0.25    0.26    0.32    1.92    1.40    0.20   objs    3.0 ->    3.0   calls n8    23.6
+      boot2 ms/s    0.25    0.24    0.22    1.40    1.28    0.17   objs    3.0 ->    3.0   calls n8    23.6
+   CZoneCampfire                      world              slope  0.003 /  0.003
+      boot1 ms/s    0.13    0.14    0.13    0.13    0.13    0.16   objs   46.0 ->   46.0   calls n8   241.1
+      boot2 ms/s    0.13    0.13    0.13    0.16    0.14    0.15   objs   46.0 ->   46.0   calls n8   241.1
+   CAI_Crow                           npc                slope  0.001 /  0.002
+      boot1 ms/s    0.12    0.15    0.14    0.12    0.13    0.14   objs    5.0 ->    5.0   calls n8    35.8
+      boot2 ms/s    0.12    0.15    0.13    0.13    0.13    0.15   objs    5.0 ->    5.0   calls n8    29.4
+   CRadioactiveZone                   world              slope  0.002 /  0.003
+      boot1 ms/s    0.11    0.10    0.10    0.10    0.10    0.12   objs   36.0 ->   36.0   calls n8   183.0
+      boot2 ms/s    0.14    0.13    0.14    0.15    0.14    0.16   objs   40.0 ->   40.0   calls n8   202.8
+   CWeaponAmmo                        item               slope  0.006 /  0.006
+      boot1 ms/s    0.08    0.08    0.09    0.10    0.10    0.13   objs  676.5 ->  717.4   calls n8  4684.0
+      boot2 ms/s    0.09    0.09    0.10    0.10    0.11    0.13   objs  678.0 ->  720.0   calls n8  4700.5
+   CMincer                            world              slope  0.002 /  0.001
+      boot1 ms/s    0.07    0.08    0.07    0.07    0.07    0.09   objs   35.0 ->   35.0   calls n8   173.5
+      boot2 ms/s    0.09    0.10    0.10    0.10    0.10    0.10   objs   31.0 ->   31.0   calls n8   153.7
+   CCar                               world              slope  0.001 / -0.000
+      boot1 ms/s    0.09    0.09    0.08    0.08    0.08    0.09   objs    1.0 ->    1.0   calls n8     5.0
+      boot2 ms/s    0.09    0.09    0.08    0.08    0.08    0.09   objs    1.0 ->    1.0   calls n8     5.0
+   CHairsZone                         world              slope  0.002 /  0.001
+      boot1 ms/s    0.08    0.07    0.07    0.07    0.08    0.09   objs   11.0 ->   11.0   calls n8    57.9
+      boot2 ms/s    0.07    0.07    0.07    0.07    0.07    0.08   objs   11.0 ->   11.0   calls n8    57.8
+   CAI_PseudoDog                      npc                slope  0.007 /  0.006
+      boot1 ms/s    0.00    0.00    0.26    0.85    0.06    0.06   objs    0.0 ->    1.0   calls n8     7.9
+      boot2 ms/s    0.00    0.00    0.24    0.31    0.05    0.05   objs    0.0 ->    1.0   calls n8     7.9
+   CCustomDevice                      other              slope  0.001 /  0.001
+      boot1 ms/s    0.05    0.05    0.05    0.05    0.05    0.06   objs   16.0 ->   16.0   calls n8    79.3
+      boot2 ms/s    0.04    0.05    0.05    0.05    0.05    0.05   objs   16.0 ->   16.0   calls n8    79.3
+   CLevelChanger                      world              slope  0.001 /  0.001
+      boot1 ms/s    0.04    0.04    0.04    0.04    0.04    0.05   objs    6.0 ->    6.0   calls n8    58.7
+      boot2 ms/s    0.04    0.04    0.04    0.04    0.04    0.05   objs    6.0 ->    6.0   calls n8    58.8
+   car_memory                         other              slope  0.000 /  0.001
+      boot1 ms/s    0.04    0.04    0.04    0.04    0.04    0.05   objs    1.0 ->    1.0   calls n8    46.2
+      boot2 ms/s    0.04    0.04    0.04    0.04    0.04    0.05   objs    1.0 ->    1.0   calls n8    46.1
+   CPda                               item               slope  0.002 /  0.002
+      boot1 ms/s    0.02    0.02    0.02    0.02    0.03    0.03   objs   16.6 ->   47.5   calls n8   251.4
+      boot2 ms/s    0.02    0.02    0.02    0.02    0.03    0.03   objs   16.7 ->   46.5   calls n8   242.3
+== per group: slope per player (ms/s) per boot, share of the scheduler slot slope, ms/s n0 -> n8
+   scheduler_internal slope  0.001 /  0.001   share   0.0 % /   0.0 %     0.02 ->   0.02 |   0.02 ->   0.03
+   actor              slope  0.119 /  0.121   share   1.1 % /   1.5 %     0.78 ->   1.74 |   0.75 ->   1.72
+   npc                slope 10.456 /  7.548   share  96.0 % /  94.9 %    14.81 ->  98.46 |  14.86 ->  75.24
+   item               slope  0.089 /  0.080   share   0.8 % /   1.0 %     0.96 ->   1.67 |   0.93 ->   1.57
+   world              slope  0.116 /  0.052   share   1.1 % /   0.6 %     3.22 ->   4.15 |   3.02 ->   3.43
+   other              slope  0.004 /  0.045   share   0.0 % /   0.6 %     1.12 ->   1.15 |   0.93 ->   1.29
+   scheduler slot slope per boot: 10.896 /  7.950
+   classes in "other" (7): CCustomDevice, CElectricBall, CParticlesObject, CScriptParticlesCustom, CScriptZone, _rest, car_memory
+== probe cost (information): scheduler slot per window, this boot against step 1
+   out/coop_sp1: n0a  19.66 n0b  19.85 n1  37.31 n2  60.38 n4  76.08 n8  96.48
+   out/coop_sp2: n0a  22.13 n0b  20.50 n1  37.31 n2  60.78 n4  98.29 n8 109.23
+   boot1: n0a  22.17 n0b  21.64 n1  41.78 n2  63.45 n4  73.25 n8 109.07
+   boot2: n0a  20.79 n0b  22.08 n1  38.85 n2  54.82 n4  64.46 n8  85.03
+== decision
+LEADING GROUP: npc (more than 50 % of the scheduler slope in both boots). NPC-bound: candidate 4 (parallel NPC thinking) first, then 3
