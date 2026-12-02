@@ -17,7 +17,7 @@ mkroot() { # dir, gamedata target
 big() { for p in "$@"; do echo "$(awk '/VmRSS/{print $2}' /proc/$p/status 2>/dev/null || echo 0) $p"; done | sort -rn | head -1 | cut -d' ' -f2; }
 usebin() { # root: point <root>/bin at $S/$COOP_BIN; refuse a missing exe or a bin that is not our symlink
   local b="$S/${COOP_BIN:-bin}"
-  case "${COOP_BIN:-bin}" in bin|bin_svprof) ;; *) echo "REFUSED: COOP_BIN ${COOP_BIN} not known"; exit 2;; esac
+  case "${COOP_BIN:-bin}" in bin|bin_svprof|bin_svclass) ;; *) echo "REFUSED: COOP_BIN ${COOP_BIN} not known"; exit 2;; esac
   [ -f "$b/OurDedicatedDX8.exe" ] || { echo "REFUSED: no exe in $b"; exit 2; }
   [ -L "$S/$1/bin" ] || { echo "REFUSED: $S/$1/bin is not a symlink"; exit 2; }
   ln -sfn "$b" "$S/$1/bin"

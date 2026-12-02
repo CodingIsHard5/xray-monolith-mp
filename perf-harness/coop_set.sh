@@ -17,11 +17,12 @@ trap '"$QR" release engineperf >/dev/null 2>&1' EXIT
 left=$#; rc=0
 for spec in "$@"; do
   tag=${spec%%:*}; flags=""; [ "$spec" != "$tag" ] && flags=${spec#*:}
+  FL=(); [ -n "$flags" ] && IFS=, read -r -a FL <<< "$flags"   # an array: no word-splitting, no globbing
   "$T/protected-title-check.sh" >/dev/null 2>&1 && { echo "STOP before $tag: protected title"; rc=3; break; }
   pgrep -x sober >/dev/null && { echo "STOP before $tag: sober"; rc=3; break; }
   "$QR" renew engineperf $(( PER * left + 10 )) "$WHAT" || { echo "STOP before $tag: renew refused"; rc=3; break; }
   echo "set: boot $tag flags=[${flags//,/ }] start $(date '+%F %T')"
-  COOP_SET_HELD=1 tools/coop_series.sh "$tag" ${flags//,/ }; rc=$?
+  COOP_SET_HELD=1 tools/coop_series.sh "$tag" "${FL[@]}"; rc=$?
   echo "set: boot $tag rc=$rc end $(date '+%F %T')"
   [ $rc -eq 0 ] || break
   left=$((left - 1)); [ $left -gt 0 ] && [ "$GAP" -gt 0 ] && sleep "$GAP"
