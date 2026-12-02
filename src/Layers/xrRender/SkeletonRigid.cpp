@@ -5,6 +5,7 @@
 #include 	"SkeletonCustom.h"
 
 #include "../../xrCore/profiler.h"
+#include "../../xrCore/coop_svprof.h" // perf/loadgen step 1f (measure only)
 
 extern int psSkeletonUpdate;
 
@@ -27,6 +28,21 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 	// check if the info is still relevant
 	// skip all the computations - assume nothing changes in a small period of time :)
 	if (RDEVICE.dwTimeGlobal == UCalc_Time) return; // early out for "fast" update
+
+	// step 1f (measure only): every compute past the early out goes to k_calc; a compute inside CWeapon::UpdateXForm's
+	// forced pair is counted (k_wx, must equal w_calcs), and if the skeleton had already been computed at this time it
+	// is also timed as w_fresh. Reads and clears only coop_fresh, which nothing else reads.
+	COOP_SVPROF(csp_k_calc);
+	bool coop_f = false;
+	if (g_coop_svctx.load(std::memory_order_relaxed) & COOP_CTX_WXFORM)
+	{
+		coop_svprof_count(cspc_k_wx, 1);
+		coop_f = coop_fresh;
+		coop_fresh = false;
+		if (coop_f)
+			coop_svprof_count(cspc_w_fresh, 1);
+	}
+	coop_svprof_scope coop_fs(coop_f ? csp_w_fresh : -1);
 
 	// demonized: reduce calculate bones updates when the object is far away and not in frustum
 	// Available only if can get parent xform

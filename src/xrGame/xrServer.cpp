@@ -1142,7 +1142,10 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
 
 u32 xrServer::OnMessageSync(NET_Packet& P, ClientID sender)
 {
-	csMessage.Enter();
+	{
+		COOP_SVPROF(csp_n_lockwait); // step 1f (measure only): the wait for csMessage
+		csMessage.Enter();
+	}
 	u32 ret = OnMessage(P, sender);
 	csMessage.Leave();
 	return ret;
@@ -1626,7 +1629,10 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
 	{
 	case M_UPDATE:
 		{
-			Process_update(P, sender); // No broadcast
+			{
+				COOP_SVPROF(csp_n_import); // step 1f (measure only)
+				Process_update(P, sender); // No broadcast
+			}
 #ifdef DEBUG
 			VERIFY(verify_entities());
 #endif

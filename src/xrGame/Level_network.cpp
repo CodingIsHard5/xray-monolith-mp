@@ -261,12 +261,20 @@ void CLevel::ClientSend()
 	while (1)
 	{
 		P.w_begin(M_UPDATE);
-		start = Objects.net_Export(&P, start, max_objects_size);
+		{
+			COOP_SVPROF(csp_n_export); // step 1f (measure only)
+			start = Objects.net_Export(&P, start, max_objects_size);
+		}
 
 		if (P.B.count > 2)
 		{
 			Device.Statistic->TEST3.Begin();
-			Send(P, net_flags(FALSE));
+			if (coop_svprof_on())
+				coop_svprof_count(cspc_exp_bytes, P.B.count); // step 1f (measure only)
+			{
+				COOP_SVPROF(csp_n_send); // step 1f (measure only)
+				Send(P, net_flags(FALSE));
+			}
 			Device.Statistic->TEST3.End();
 		}
 		else

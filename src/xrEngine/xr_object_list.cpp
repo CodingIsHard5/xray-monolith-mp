@@ -363,6 +363,12 @@ u32 CObjectList::net_Export(NET_Packet* _Packet, u32 start, u32 max_object_size)
 			             : objects_sleeping[start - objects_active.size()];
 		if (P->net_Relevant() && !P->getDestroy())
 		{
+			if (coop_svprof_on()) // step 1f (measure only)
+			{
+				coop_svprof_count(cspc_exp_objs, 1);
+				if (P->H_Parent())
+					coop_svprof_count(cspc_exp_parented, 1);
+			}
 			Packet.w_u16(u16(P->ID()));
 			Packet.w_chunk_open8(position);
 			//Msg ("cl_export: %d '%s'",P->ID(),*P->cName());

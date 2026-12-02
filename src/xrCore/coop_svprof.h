@@ -60,6 +60,15 @@ enum ECoopSvProfSlot
 	csp_a_alloc,        // nested in st_total: xrMemory alloc/free/realloc inside a stalker update (game thread)
 	csp_n_clsend,       // nested in net_update: CLevel::ClientSend (not stalker-only)
 	csp_n_report,       // nested in net_update: coop_svprof_report itself (not stalker-only)
+	// step 1f (also on the COOP_SVPROF2: line; not stalker-only). Measure only.
+	csp_w_xform,        // CWeapon::UpdateXForm past its per-frame guard (nested in objects, mostly)
+	csp_w_calc,         //   nested in w_xform: its forced pair CalculateBones_Invalidate + CalculateBones(TRUE)
+	csp_w_fresh,        //   nested in w_calc: that forced compute on a skeleton already computed at this dwTimeGlobal
+	csp_k_calc,         // CKinematics::CalculateBones past its same-time early out, every caller
+	csp_n_export,       // nested in n_clsend: Objects.net_Export (the M_UPDATE loop)
+	csp_n_send,         // nested in n_clsend: Send() of each M_UPDATE packet (loopback to OnMessageSync)
+	csp_n_lockwait,     // nested in n_send on the game thread: xrServer::OnMessageSync waiting for csMessage
+	csp_n_import,       // nested in n_send on the game thread: xrServer Process_update (M_UPDATE import)
 	csp_count
 };
 
@@ -79,9 +88,18 @@ enum ECoopSvProfCount
 	cspc_eval_rep,       // of which repeats of an evaluator already evaluated in that Think
 	cspc_thinks,         // stalker Think calls
 	cspc_allocs,         // xrMemory alloc/free/realloc calls inside a stalker update (game thread)
+	// step 1f
+	cspc_w_calcs,        // forced pairs in CWeapon::UpdateXForm (game thread)
+	cspc_k_wx,           // CalculateBones computes seen inside those pairs: must equal w_calcs (calibration)
+	cspc_w_fresh,        // of which the skeleton had already been computed at this dwTimeGlobal
+	cspc_exp_objs,       // objects written by Objects.net_Export
+	cspc_exp_parented,   // of which have a parent (inventory items)
+	cspc_exp_bytes,      // bytes of M_UPDATE packets sent by ClientSend
+	cspc_facelog,        // strstr(Core.Params, "-xrnet_facelog") calls in CCustomMonster (both sites)
 	cspc_count
 };
-enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4 };
+enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4, COOP_CTX_WXFORM = 8 };
+inline bool coop_svprof_on() { return g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0); }
 // Context bits; written by the game thread only, 0 when profiling is off. Atomic (relaxed) because the allocator probe
 // reads it from every thread (CodeRabbit: a plain int read there was a data race).
 #include <atomic>

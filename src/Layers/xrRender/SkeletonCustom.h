@@ -141,6 +141,7 @@ protected:
 
 	BOOL Update_Visibility;
 	u32 UCalc_Time;
+	bool coop_fresh = false; // perf/loadgen step 1f (measure only): set by Invalidate under COOP_CTX_WXFORM, read by the probe
 	s32 UCalc_Visibox;
 	bool UCalc_ThisFrame;
 

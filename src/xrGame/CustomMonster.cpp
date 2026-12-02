@@ -10,6 +10,7 @@
 #include "ai/monsters/BaseMonster/base_monster.h"
 #include "xrserver_objects_alife_monsters.h"
 #include "xrserver.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1f: facelog strstr count (measure only)
 #include "seniority_hierarchy_holder.h"
 #include "team_hierarchy_holder.h"
 #include "squad_hierarchy_holder.h"
@@ -402,6 +403,7 @@ void CCustomMonster::coop_refresh_export_sample()
 	// MP fork (§19 co-op) facing diagnostic: what the SERVER is exporting, and where it came
 	// from. Throttled per creature. Compare with XRNET(face-cl) on the client to see the
 	// mismatch instead of guessing. Enable with -xrnet_facelog to avoid log spam otherwise.
+	if (coop_svprof_on()) coop_svprof_count(cspc_facelog, 1); // step 1f (measure only)
 	if (strstr(Core.Params, "-xrnet_facelog"))
 	{
 		float xf_yaw, xf_pitch;
@@ -1081,6 +1083,9 @@ void CCustomMonster::UpdateCL()
 		// The NET yaw/pitch still applied here acts as a soft heading leash toward the server's copy.
 		if (g_Alive())
 		{
+			// step 1f (measure only): counts the strstr below, which runs on every pass through this block (it is NOT
+			// under the unbraced if that follows; kept above it so that if keeps its one-statement body)
+			if (coop_svprof_on()) coop_svprof_count(cspc_facelog, 1);
 			if (!animation_movement_controlled() && m_update_rotation_on_frame)
 				XFORM().rotateY(NET_Last.o_model);
 				if (strstr(Core.Params, "-xrnet_facelog"))

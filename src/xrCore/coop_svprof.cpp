@@ -23,11 +23,32 @@ static const char* s_names[csp_count] = {
 	"st_think", "st_touch", "st_inventory", "st_phys",
 	// step 1d, on the COOP_SVPROF2: line
 	"m_process", "m_visual", "m_sound", "m_hit", "m_misc", "m_visobj", "m_sndhitobj", "m_enemies", "m_item", "m_danger",
-	"m_find", "b_lua", "t_brain", "t_move", "t_eval", "t_eval_rep", "t_lua_act", "a_alloc", "n_clsend", "n_report"};
+	"m_find", "b_lua", "t_brain", "t_move", "t_eval", "t_eval_rep", "t_lua_act", "a_alloc", "n_clsend", "n_report",
+	"w_xform", "w_calc", "w_fresh", "k_calc", "n_export", "n_send", "n_lockwait", "n_import"};
 static_assert(sizeof(s_names) / sizeof(s_names[0]) == csp_count, "one name per slot");
 static const int s_line2_first = csp_m_process; // slots from here on go on the second line
 
-static const char* s_cnames[cspc_count] = {"find_calls", "find_len", "evals", "eval_rep", "thinks", "allocs"};
+static const char* s_cnames[cspc_count] = {"find_calls", "find_len", "evals", "eval_rep", "thinks", "allocs",
+	"w_calcs", "k_wx", "w_fresh", "exp_objs", "exp_parented", "exp_bytes", "facelog"};
+static_assert(sizeof(s_cnames) / sizeof(s_cnames[0]) == cspc_count, "one name per counter");
+
+// step 1f: the cost of one strstr(Core.Params, "-xrnet_facelog"), in picoseconds, measured three times on the game
+// thread at the first report (3 x 20000 calls). Timing each real call would cost more than the call; the reading
+// multiplies this by the counted calls. Measure only.
+static u64 s_facelog_ps[3] = {0, 0, 0};
+static void coop_facelog_bench()
+{
+	volatile uintptr_t sink = 0;
+	for (int b = 0; b < 3; ++b)
+	{
+		const u64 t0 = CPU::QPC();
+		for (int i = 0; i < 20000; ++i)
+			sink = sink + uintptr_t(strstr(Core.Params, "-xrnet_facelog"));
+		const u64 dt = CPU::QPC() - t0;
+		s_facelog_ps[b] = u64(double(dt) * 1e12 / double(CPU::qpc_freq) / 20000.0);
+	}
+	(void)sink;
+}
 static std::atomic<u64> s_cnt[cspc_count];
 XRCORE_API std::atomic<int> g_coop_svctx{0};
 XRCORE_API int g_coop_eval_depth = 0;
@@ -278,12 +299,17 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 			xr_sprintf(tmp, " %s=%.2f/%u o=%.2f/%u", s_names[s], double(g) * ms_per_s_scale, gc, double(o) * ms_per_s_scale, oc);
 			l2 += tmp;
 		}
+		if (!s_facelog_ps[0])
+			coop_facelog_bench();
 		l2 += " | counts";
 		for (int c = 0; c < cspc_count; ++c)
 		{
 			xr_sprintf(tmp, " %s=%llu", s_cnames[c], (unsigned long long)s_cnt[c].exchange(0, std::memory_order_relaxed));
 			l2 += tmp;
 		}
+		xr_sprintf(tmp, " facelog_ps_a=%llu facelog_ps_b=%llu facelog_ps_c=%llu", (unsigned long long)s_facelog_ps[0],
+		           (unsigned long long)s_facelog_ps[1], (unsigned long long)s_facelog_ps[2]);
+		l2 += tmp;
 		Log(l2.c_str());
 	}
 	if (coop_svclass_on() && coop_on_game_thread()) // the class table is game-thread only; never touched elsewhere

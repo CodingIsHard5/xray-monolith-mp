@@ -5,6 +5,7 @@
 
 #include "stdafx.h"
 #include "Weapon.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1f: UpdateXForm sub-timer (measure only)
 #include "ParticlesObject.h"
 #include "entity_alive.h"
 #include "inventory_item_impl.h"
@@ -182,6 +183,7 @@ void CWeapon::UpdateXForm()
 		return;
 
 	dwXF_Frame = Device.dwFrame;
+	COOP_SVPROF(csp_w_xform); // step 1f (measure only)
 
 	if (!H_Parent())
 		return;
@@ -225,8 +227,17 @@ void CWeapon::UpdateXForm()
 	if ((HandDependence() == hd1Hand) || (GetState() == eReload) || (!E->g_Alive()))
 		boneL = boneR2;
 
-	V->CalculateBones_Invalidate();
-	V->CalculateBones(TRUE);
+	{
+		// step 1f (measure only): time the forced pair; the context bit lets CKinematics tell this caller's computes
+		// apart and note whether the skeleton was already computed at this dwTimeGlobal. Game thread, profiling on only.
+		const bool coop_gt = coop_svprof_on() && coop_svprof_on_game_thread();
+		coop_svctx_scope coop_cx(coop_gt ? COOP_CTX_WXFORM : 0);
+		coop_svprof_scope coop_t(coop_gt ? csp_w_calc : -1);
+		if (coop_gt)
+			coop_svprof_count(cspc_w_calcs, 1);
+		V->CalculateBones_Invalidate();
+		V->CalculateBones(TRUE);
+	}
 
 	Fmatrix& mL = V->LL_GetTransform(u16(boneL));
 	Fmatrix& mR = V->LL_GetTransform(u16(boneR));

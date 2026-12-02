@@ -4,6 +4,7 @@
 
 #include 	"SkeletonCustom.h"
 #include	"SkeletonX.h"
+#include	"../../xrCore/coop_svprof.h" // perf/loadgen step 1f (measure only)
 #include	"../../xrEngine/fmesh.h"
 #ifndef _EDITOR
 #include	"../../xrEngine/Render.h"
@@ -446,6 +447,10 @@ void CKinematics::Copy(dxRender_Visual* P)
 
 void CKinematics::CalculateBones_Invalidate()
 {
+	// step 1f (measure only): inside CWeapon::UpdateXForm's forced pair (the bit is set only on the game thread with
+	// profiling on), note whether this skeleton was already computed at this time. Nothing else reads coop_fresh.
+	if (g_coop_svctx.load(std::memory_order_relaxed) & COOP_CTX_WXFORM)
+		coop_fresh = (UCalc_Time == RDEVICE.dwTimeGlobal);
 	UCalc_Time = 0x0;
 	UCalc_Visibox = psSkeletonUpdate;
 }
