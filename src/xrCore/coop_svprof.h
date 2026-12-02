@@ -27,6 +27,17 @@ enum ECoopSvProfSlot
 	csp_scheduler,      // Engine.Sheduler.Update
 	csp_script_level,   // the level script process update
 	csp_physics,        // CPHWorld::OnFrame
+	// step 1c: CAI_Stalker::shedule_Update split into consecutive laps (coop_svprof_lap), plus its whole time
+	csp_st_total,       // the whole CAI_Stalker::shedule_Update
+	csp_st_pre,         // object handler init, NET trim, delayed anim callbacks, Lua CNPCBeforeLookAtActor
+	csp_st_squad,       // agent_manager().update() (squad brain, 1 s gate)
+	csp_st_vision,      // Exec_Visibility (frustum query / rays)
+	csp_st_memory,      // process_enemies + memory().update
+	csp_st_base,        // CEntityAlive..CGameObject chain incl. the Lua binder update
+	csp_st_think,       // ProcessScripts or Think (GOAP brain with Lua evaluators, movement)
+	csp_st_touch,       // feel_touch_update + NET push
+	csp_st_inventory,   // UpdateInventoryOwner
+	csp_st_phys,        // physics support tail
 	csp_count
 };
 
@@ -63,6 +74,26 @@ struct coop_svprof_scope
 	}
 	coop_svprof_scope(const coop_svprof_scope&) = delete;
 	coop_svprof_scope& operator=(const coop_svprof_scope&) = delete;
+};
+
+// Consecutive laps: one timestamp at construction; mark(slot) adds the time since the last mark to that slot.
+struct coop_svprof_lap
+{
+	bool on;
+	u64 t;
+	coop_svprof_lap() : on(g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0)), t(0)
+	{
+		if (on)
+			t = CPU::QPC();
+	}
+	void mark(int slot)
+	{
+		if (!on)
+			return;
+		const u64 n = CPU::QPC();
+		coop_svprof_add(slot, n - t);
+		t = n;
+	}
 };
 
 #define COOP_SVPROF_CAT2(a, b) a##b

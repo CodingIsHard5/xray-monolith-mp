@@ -1500,6 +1500,8 @@ CPHDestroyable* CAI_Stalker::ph_destroyable()
 
 #include "../../enemy_manager.h"
 
+#include "../../../xrCore/coop_svprof.h" // perf/loadgen step 1c: stalker update laps (measure only)
+
 BOOL NPCsLookAtActor = TRUE;
 float NPCsLookAtActorMinDistance = 3.5f;
 void CAI_Stalker::shedule_Update(u32 DT)
@@ -1507,6 +1509,8 @@ void CAI_Stalker::shedule_Update(u32 DT)
 	// Optimization update
 //	if (Device.dwFrame % 2) return;
 
+	COOP_SVPROF(csp_st_total);
+	coop_svprof_lap coop_lap;
 	START_PROFILE("stalker")
 		START_PROFILE("stalker/schedule_update")
 			VERIFY2(getEnabled()||PPhysicsShell(), *cName());
@@ -1541,10 +1545,12 @@ void CAI_Stalker::shedule_Update(u32 DT)
 				{
 					LookAtActorLuaResult = funct(luaObject, distance);
 				}
+				coop_lap.mark(csp_st_pre);
 
 #ifndef USE_SCHEDULER_IN_AGENT_MANAGER
 				agent_manager().update();
 #endif // USE_SCHEDULER_IN_AGENT_MANAGER
+				coop_lap.mark(csp_st_squad);
 
 				//		bool			check = !!memory().enemy().selected();
 #if 0//def DEBUG
@@ -1558,6 +1564,7 @@ void CAI_Stalker::shedule_Update(u32 DT)
 						Exec_Visibility();
 					STOP_PROFILE
 				}
+				coop_lap.mark(csp_st_vision);
 
 				START_PROFILE("stalker/schedule_update/memory")
 					START_PROFILE("stalker/schedule_update/memory/process")
@@ -1569,11 +1576,13 @@ void CAI_Stalker::shedule_Update(u32 DT)
 					STOP_PROFILE
 
 				STOP_PROFILE
+				coop_lap.mark(csp_st_memory);
 			}
 
 			START_PROFILE("stalker/schedule_update/inherited")
 				inherited::inherited::shedule_Update(DT);
 			STOP_PROFILE
+			coop_lap.mark(csp_st_base);
 
 			if (Remote())
 			{
@@ -1593,6 +1602,7 @@ void CAI_Stalker::shedule_Update(u32 DT)
 					Think();
 				m_dwLastUpdateTime = Device.dwTimeGlobal;
 				Device.Statistic->AI_Think.End();
+				coop_lap.mark(csp_st_think);
 				VERIFY(_valid(Position()));
 
 				// Look and action streams
@@ -1632,9 +1642,11 @@ void CAI_Stalker::shedule_Update(u32 DT)
 			}
 			VERIFY(_valid(Position()));
 
+			coop_lap.mark(csp_st_touch);
 			START_PROFILE("stalker/schedule_update/inventory_owner")
 				UpdateInventoryOwner(DT);
 			STOP_PROFILE
+			coop_lap.mark(csp_st_inventory);
 
 			//#ifdef DEBUG
 			//	if (psAI_Flags.test(aiALife)) {
@@ -1647,6 +1659,7 @@ void CAI_Stalker::shedule_Update(u32 DT)
 				m_pPhysics_support->in_shedule_Update(DT);
 				VERIFY(_valid(Position()));
 			STOP_PROFILE
+			coop_lap.mark(csp_st_phys);
 		STOP_PROFILE
 	STOP_PROFILE
 }

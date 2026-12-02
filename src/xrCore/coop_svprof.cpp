@@ -19,7 +19,8 @@ static u32 s_lines = 0;
 static const char* s_names[csp_count] = {
 	"frame", "framemove", "wait_mt", "seqpar_main", "ds_sleep", "mt_cycle", "net_update", "sv_update", "sv_game",
 	"sv_sendgame", "sv_make", "sv_sendupd", "sv_relevance", "sv_flush", "cl_receive", "game_events", "objects",
-	"scheduler", "script_level", "physics"};
+	"scheduler", "script_level", "physics", "st_total", "st_pre", "st_squad", "st_vision", "st_memory", "st_base",
+	"st_think", "st_touch", "st_inventory", "st_phys"};
 
 int coop_svprof_parse()
 {
