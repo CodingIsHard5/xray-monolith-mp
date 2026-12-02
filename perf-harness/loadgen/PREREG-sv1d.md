@@ -21,7 +21,7 @@ No lever is built before the Overseer rules.
 - The scheduler ran on its budget at n8 in 1b and 1c, so the n8 times understate demand.
 
 ## 1. What is run
-- Exe: CI build of perf/loadgen-1d 43c23c0f8 (on top of 1c f28b66e56), plus any CodeRabbit fixes, pinned below before
+- Exe: CI build of perf/loadgen-1d e2fe18644 (43c23c0f8 plus the CodeRabbit fix: an atomic context flag), pinned below before
   the boots. `coopload/bin_sv1d/`: DLLs and ini copied from `coopload/bin_svstalker` (byte-equal), plus the new exe.
 - `COOP_BIN=bin_sv1d tools/coop_set.sh d1:-coop_svprof,-coop_svclass,-coop_luaprof d2:-coop_svprof,-coop_svclass,-coop_luaprof`:
   one EXCLUSIVE claim for both boots, the 1b/1c series (n0a n0b n1 n2 n4 n8).
@@ -123,3 +123,9 @@ Weakest: the objects slot and the net gap. I have no model of either, so those v
    - `sv1d_read.py`
    - this file
 4. Then the set, under the gates.
+
+## Pin (appended 2026-12-02, before any 1d boot)
+- CI run 46865753457 on perf/loadgen-1d e2fe18644: all three builds succeeded; DX8 dedicated 0 errors.
+- `coopload/bin_sv1d/OurDedicatedDX8.exe` sha256 738116bf4d96baa5cf5ba0dc8b75b5ec54d1ae5deb490a5c71a275f77ee3cf28 (artifact `_build/_game/bin_dbg/AnomalyDX8.exe`).
+  `strings` finds `COOP_SVPROF2`, `b_lua` and `COOP_SVPROF_OCLASS`. The other files are byte-equal to `coopload/bin_svprof`.
+  Folder hashes: `coopload/bin_sv1d.sha256`.
