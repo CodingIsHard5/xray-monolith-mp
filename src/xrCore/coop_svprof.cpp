@@ -29,7 +29,7 @@ static const int s_line2_first = csp_m_process; // slots from here on go on the 
 
 static const char* s_cnames[cspc_count] = {"find_calls", "find_len", "evals", "eval_rep", "thinks", "allocs"};
 static std::atomic<u64> s_cnt[cspc_count];
-XRCORE_API int g_coop_svctx = 0;
+XRCORE_API std::atomic<int> g_coop_svctx{0};
 XRCORE_API int g_coop_eval_depth = 0;
 static std::vector<const void*> s_eval_seen; // game thread only
 

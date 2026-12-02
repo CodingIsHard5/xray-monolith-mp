@@ -531,7 +531,7 @@ void CVisualMemoryManager::add_visible_object(const CObject* object, float time_
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/find_object_by_id")
 	self = m_object;
 	{
-		COOP_SVPROF(m_stalker ? csp_m_find : -1); // step 1d: -1 is ignored by coop_svprof_add
+		COOP_SVPROF(m_stalker ? csp_m_find : -1); // step 1d: the scope stores -1 and only passes it to coop_svprof_add, which rejects slot < 0 before any indexed access
 		if (m_stalker && g_coop_svprof > 0)
 		{
 			coop_svprof_count(cspc_find_calls, 1);

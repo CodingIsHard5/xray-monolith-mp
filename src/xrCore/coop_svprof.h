@@ -82,7 +82,10 @@ enum ECoopSvProfCount
 	cspc_count
 };
 enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4 };
-XRCORE_API extern int g_coop_svctx;               // context bits; written by the game thread only, 0 when profiling is off
+// Context bits; written by the game thread only, 0 when profiling is off. Atomic (relaxed) because the allocator probe
+// reads it from every thread (CodeRabbit: a plain int read there was a data race).
+#include <atomic>
+XRCORE_API extern std::atomic<int> g_coop_svctx;
 XRCORE_API void coop_svprof_count(int counter, u64 n);
 XRCORE_API bool coop_svprof_on_game_thread();
 XRCORE_API bool coop_svprof_eval_seen(const void* evaluator); // true if already seen in this Think; records it
@@ -94,18 +97,18 @@ struct coop_svctx_scope
 {
 	int prev;
 	bool set;
-	explicit coop_svctx_scope(int bits) : prev(g_coop_svctx), set(false)
+	explicit coop_svctx_scope(int bits) : prev(g_coop_svctx.load(std::memory_order_relaxed)), set(false)
 	{
 		if (g_coop_svprof > 0 || (g_coop_svprof < 0 && coop_svprof_parse() > 0))
 		{
 			set = true;
-			g_coop_svctx = prev | bits;
+			g_coop_svctx.store(prev | bits, std::memory_order_relaxed);
 		}
 	}
 	~coop_svctx_scope()
 	{
 		if (set)
-			g_coop_svctx = prev;
+			g_coop_svctx.store(prev, std::memory_order_relaxed);
 	}
 	coop_svctx_scope(const coop_svctx_scope&) = delete;
 	coop_svctx_scope& operator=(const coop_svctx_scope&) = delete;
@@ -120,7 +123,7 @@ struct coop_svprof_ctxcall
 	bool counted, rep;
 	coop_svprof_ctxcall(int need, int s, const void* rep_key = nullptr) : t0(0), slot(s), counted(false), rep(false)
 	{
-		if ((g_coop_svctx & need) != need || !coop_svprof_on_game_thread())
+		if ((g_coop_svctx.load(std::memory_order_relaxed) & need) != need || !coop_svprof_on_game_thread())
 			return;
 		counted = true;
 		if (g_coop_eval_depth++ == 0)
@@ -158,7 +161,7 @@ struct coop_svprof_allocprobe
 	u64 t0;
 	coop_svprof_allocprobe() : t0(0)
 	{
-		if (g_coop_svctx && coop_svprof_on_game_thread())
+		if (g_coop_svctx.load(std::memory_order_relaxed) && coop_svprof_on_game_thread())
 			t0 = CPU::QPC();
 	}
 	~coop_svprof_allocprobe()
