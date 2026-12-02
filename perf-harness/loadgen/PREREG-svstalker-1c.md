@@ -81,3 +81,9 @@ cone. I have not counted that on this save.
 2. Committed. Security SAFE on the engine diff (02604f0b1, f28b66e56), the exe, `coop_load.sh`, `svstalker_read.py`
    and this file.
 3. Then the set, under the gates.
+
+## Pin (appended 2026-12-02, before any 1c boot)
+- CI run 46852273498 on perf/loadgen f28b66e56: the DX8 dedicated build succeeded with 0 errors.
+- `coopload/bin_svstalker/OurDedicatedDX8.exe` sha256 5a5fe69933cc760b7231cf11d3db87fa725926a043161707af6cb09cc14de4f2 (artifact `_build/_game/bin_dbg/AnomalyDX8.exe`).
+  `strings` finds `st_vision`. The other files are byte-equal to `coopload/bin_svclass`. Folder hashes:
+  `coopload/bin_svstalker.sha256`.
