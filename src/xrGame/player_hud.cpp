@@ -4864,6 +4864,7 @@ struct vr_bph_state
 	int out_id1;        // the one real item in the hand once the carried model's box centre has left the bag
 	bool copy;          // it came off a stack: the stack's model is back at its place, the hand shows one copy
 	bool eatable, pick_failed;
+	int pickall;        // -vr_bpx_pickall F (TEST ONLY, H3b2): on VR frame F, with the bag held, log for every kind of the list whether the inventory gives a real item for it
 	bool back_old;      // -vr_bag_back_old (TEST ONLY, H3b2's witness): the code before H3b2 (an emptied kind can be grabbed; a failed pick is remembered over later grabs)
 	int use;            // 0 none, 1 called and not yet landed, 2 cancelled (re-armed outside the zone once FDDA is idle)
 	int base_n, base_u;
@@ -5015,6 +5016,9 @@ static void vr_bph_parse()
 	H.set_off = !!strstr(Core.Params, "-vr_bp_set_off");
 	H.free_off = !!strstr(Core.Params, "-vr_bp_free_off");
 	H.back_old = !!strstr(Core.Params, "-vr_bag_back_old");
+	H.pickall = -1;
+	if (LPCSTR q = strstr(Core.Params, "-vr_bpx_pickall "))
+		sscanf(q + 16, "%d", &H.pickall);
 	Msg("* [vr30] H3b2 bag rules (an emptied kind cannot be grabbed; every grab may take the item out): %s", H.back_old ? "OFF (-vr_bag_back_old, TEST ONLY)" : "on");
 	H.rd_off = !!strstr(Core.Params, "-vr_rd_off") || H.free_off || H.set_off || H.out_off;
 	Msg("* [vr21] rounds out of a box one at a time: %s; put-back reach %.2f m", H.rd_off ? "OFF (-vr_rd_off or an older step's switch, TEST ONLY)" : "on", VR_RD_BACK);
@@ -5655,6 +5659,20 @@ static bool vr_bph_update(const vr_input_info& I, CActor* A, bool grab)
 			if (H.fh_id1 > 0 && H.fh_seen && !xr_strcmp(e.sect.c_str(), H.fh_sect)) // B3b2: the free hand item is in the hand, not in the bag
 				--e.count;
 		}
+	if (held && H.pickall >= 0 && int(I.frame) == H.pickall) // H3b2 TEST ONLY: the pick, the one step that depends on the kind, over the whole list (read only)
+	{
+		int n = 0, bad = 0;
+		for (const vr_bpi_entry& e : B.list)
+		{
+			bool eat = false;
+			float wt = 0.f;
+			const int id = vr_bpt_pick(A, e.sect.c_str(), eat, wt);
+			if (e.count > 0 && id < 0)
+				++bad;
+			Msg("* [vr30p] frame %u kind %d '%s' count %d vis %d pick id %d", I.frame, n++, e.sect.c_str(), e.count, e.vis ? 1 : 0, id);
+		}
+		Msg("* [vr30p] frame %u pick over the list: %d kinds, %d with items in the bag and no real item", I.frame, n, bad);
+	}
 	Fmatrix bag, hand, t;
 	bag.identity();
 	hand.identity();
