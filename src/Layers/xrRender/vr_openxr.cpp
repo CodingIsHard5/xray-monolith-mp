@@ -1295,6 +1295,27 @@ namespace
 			Msg("* [vr29c] frame %u eye %d centre_depth %.7f dist %.4f near %.4f", vr.frames_run, eye, z, _abs(den) > 1e-9f ? s_hsnap_p43 / den : -1.f,
 				_abs(s_hsnap_p33) > 1e-9f ? -s_hsnap_p43 / s_hsnap_p33 : -1.f);
 		}
+		{ // H3b3 G21: the world's depth on a 9 x 9 grid over the picture (5% in from the edges), before the hand layer:
+		  // how many of the 81 places lie beyond 1 m (a surface cut away by the near distance shows what is behind it)
+			int beyond = 0;
+			float dmin = 1e9f, dmax = -1.f;
+			for (int gy = 0; gy < 9; ++gy)
+				for (int gx = 0; gx < 9; ++gx)
+				{
+					const u32 px = u32(float(d.Width - 1) * (0.05f + 0.9f * float(gx) / 8.f)), py = u32(float(d.Height - 1) * (0.05f + 0.9f * float(gy) / 8.f));
+					const u32 gz = ((const u32*)((const u8*)m0.pData + (size_t)py * m0.RowPitch))[px] & 0xFFFFFFu;
+					const float z = float(gz) / 16777215.f, den = z - s_hsnap_p33;
+					const float dist = _abs(den) > 1e-9f ? s_hsnap_p43 / den : 1e9f;
+					if (dist > 1.f || dist < 0.f)
+						++beyond;
+					else
+					{
+						dmin = _min(dmin, dist);
+						dmax = _max(dmax, dist);
+					}
+				}
+			Msg("* [vr29w] frame %u eye %d grid 81 beyond_1m %d nearest %.4f farthest_within %.4f", vr.frames_run, eye, beyond, dmin < 1e8f ? dmin : -1.f, dmax);
+		}
 		u32 n = 0, x0 = d.Width, y0 = d.Height, x1 = 0, y1 = 0;
 		string_path name, path;
 		xr_sprintf(name, "vr_eye%d_%u_hudmask.raw", eye, vr.frames_run);
