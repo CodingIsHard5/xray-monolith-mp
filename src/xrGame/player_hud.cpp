@@ -5667,11 +5667,12 @@ static bool vr_bph_update(const vr_input_info& I, CActor* A, bool grab)
 			bool eat = false;
 			float wt = 0.f;
 			const int id = vr_bpt_pick(A, e.sect.c_str(), eat, wt);
-			if (e.count > 0 && id < 0)
+			const bool grabbable = e.vis && (e.count > 0 || H.back_old); // the grab loop's own rule
+			if (grabbable && id < 0)
 				++bad;
-			Msg("* [vr30p] frame %u kind %d '%s' count %d vis %d pick id %d", I.frame, n++, e.sect.c_str(), e.count, e.vis ? 1 : 0, id);
+			Msg("* [vr30p] frame %u kind %d '%s' count %d vis %d grabbable %d pick id %d", I.frame, n++, e.sect.c_str(), e.count, e.vis ? 1 : 0, grabbable ? 1 : 0, id);
 		}
-		Msg("* [vr30p] frame %u pick over the list: %d kinds, %d with items in the bag and no real item", I.frame, n, bad);
+		Msg("* [vr30p] frame %u pick over the list: %d kinds, %d that a grip can take but that give no real item", I.frame, n, bad);
 	}
 	Fmatrix bag, hand, t;
 	bag.identity();
