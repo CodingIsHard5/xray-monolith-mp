@@ -86,6 +86,8 @@ namespace
 		// milestone 6 (Amendment 19): button actions, read once per VR frame after xrSyncActions
 		XrAction fire_action = XR_NULL_HANDLE;   // float, both hands
 		XrAction grab_action = XR_NULL_HANDLE;   // float, both hands
+		XrAction buzz_action = XR_NULL_HANDLE;   // H3b3: vibration output, both hands (null = no buzz)
+		PFN_xrApplyHapticFeedback ApplyHapticFeedback = nullptr; // H3b3, optional
 		bool ext_touch_plus = false;             // XR_META_touch_controller_plus offered and enabled
 		bool ext_frame = false;
 		bool ext_local_floor = false;                  // XR_VALVE_frame_controller_interaction offered and enabled
@@ -251,6 +253,19 @@ namespace
 			if (!vr_check(vr.CreateAction(vr.action_set, &cci, &vr.crouch_action), "xrCreateAction(crouch_toggle)"))
 				vr.crouch_action = XR_NULL_HANDLE;
 		}
+		// H3b3 (Amendment 46 item 2): one vibration output for both hands. A failure only means no buzz.
+		if (vr.ApplyHapticFeedback && !strstr(Core.Params, "-vr_buzz_off"))
+		{
+			XrActionCreateInfo hci = { XR_TYPE_ACTION_CREATE_INFO };
+			xr_strcpy(hci.actionName, "buzz");
+			xr_strcpy(hci.localizedActionName, "Buzz");
+			hci.actionType = XR_ACTION_TYPE_VIBRATION_OUTPUT;
+			hci.countSubactionPaths = 2;
+			hci.subactionPaths = vr.hand_path;
+			if (!vr_check(vr.CreateAction(vr.action_set, &hci, &vr.buzz_action), "xrCreateAction(buzz)"))
+				vr.buzz_action = XR_NULL_HANDLE;
+		}
+		Msg("* [vr33] buzz output: %s", vr.buzz_action != XR_NULL_HANDLE ? "made" : "none");
 		const bool crouch_test_bind = !!strstr(Core.Params, "-vr_dbg_crouch_bind");
 		Msg(crouch_test_bind ? "* [vr3] crouch button: test binding left menu" : "* [vr3] crouch button: unbound (opt-in)");
 
@@ -288,7 +303,11 @@ namespace
 			XrPath prof = XR_NULL_PATH;
 			if (!vr_check(vr.StringToPath(vr.instance, P.path, &prof), "xrStringToPath(profile)"))
 				continue;
-			XrActionSuggestedBinding b[14]; // 2 hands x (grip pose, fire, grab, stick, next_weapon, crouch_toggle, aim pose)
+			// H3b3: the buzz is suggested with the rest; if the runtime refuses the profile with it, the profile is suggested
+			// again without it (a controller without a buzz must not lose its buttons)
+			for (int with_buzz = vr.buzz_action != XR_NULL_HANDLE ? 1 : 0; with_buzz >= 0; --with_buzz)
+			{
+			XrActionSuggestedBinding b[16]; // 2 hands x (grip pose, fire, grab, stick, next_weapon, crouch_toggle, aim pose, buzz)
 			u32 nb = 0;
 			bool path_ok = true;
 			for (int h = 0; h < 2 && path_ok; ++h)
@@ -296,9 +315,9 @@ namespace
 				// crouch_toggle: only the test binding (-vr_dbg_crouch_bind: WMR left menu click), never by default
 				const char* crouch = (crouch_test_bind && h == 0 &&
 					!xr_strcmp(P.path, "/interaction_profiles/microsoft/motion_controller")) ? "/input/menu/click" : nullptr;
-				const char* what[7] = { "/input/grip/pose", P.fire, P.grab, P.stick, P.next[h], crouch, "/input/aim/pose" };
-				const XrAction act[7] = { vr.grip_action, vr.fire_action, vr.grab_action, vr.stick_action, vr.next_action, vr.crouch_action, vr.aim_action };
-				for (int k = 0; k < 7; ++k)
+				const char* what[8] = { "/input/grip/pose", P.fire, P.grab, P.stick, P.next[h], crouch, "/input/aim/pose", with_buzz ? "/output/haptic" : nullptr };
+				const XrAction act[8] = { vr.grip_action, vr.fire_action, vr.grab_action, vr.stick_action, vr.next_action, vr.crouch_action, vr.aim_action, vr.buzz_action };
+				for (int k = 0; k < 8; ++k)
 				{
 					if (!what[k] || act[k] == XR_NULL_HANDLE)
 						continue;
@@ -316,7 +335,7 @@ namespace
 				}
 			}
 			if (!path_ok)
-				continue;
+				continue; // the try without the buzz follows, if there is one
 			XrInteractionProfileSuggestedBinding sb = { XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING };
 			sb.interactionProfile = prof;
 			sb.countSuggestedBindings = nb;
@@ -325,10 +344,14 @@ namespace
 			if (XR_SUCCEEDED(r))
 			{
 				Msg("* [vr3] bindings %s: accepted", P.path);
+				if (vr.buzz_action != XR_NULL_HANDLE)
+					Msg("* [vr33] bindings %s: buzz %s", P.path, with_buzz ? "bound" : "NOT bound (refused with it)");
 				suggested++;
+				break;
 			}
-			else
+			else if (!with_buzz)
 				Msg("* [vr3] bindings %s: refused (%d)", P.path, (int)r);
+			}
 		}
 		if (!suggested)
 			return false;
@@ -460,6 +483,8 @@ namespace
 		// milestone 7b: optional (a failure only loses the weapon switch input / the floor measurement)
 		if (!vr_bind("xrGetActionStateBoolean", vr.GetActionStateBoolean))
 			vr.GetActionStateBoolean = nullptr;
+		if (!vr_bind("xrApplyHapticFeedback", vr.ApplyHapticFeedback))
+			vr.ApplyHapticFeedback = nullptr;
 		if (!vr_bind("xrEnumerateReferenceSpaces", vr.EnumerateReferenceSpaces))
 			vr.EnumerateReferenceSpaces = nullptr;
 
@@ -778,6 +803,27 @@ namespace
 		const XrResult rs = vr.SyncActions(vr.session, &si); // XR_SESSION_NOT_FOCUSED is a success code: poses may be invalid
 		if (XR_FAILED(rs))
 			return;
+		// H3b3 (Amendment 46 item 2): a pulse the game asked for is sent here, once, and the request is cleared
+		for (int h = 0; h < 2; ++h)
+		{
+			const float sec = g_vr_buzz_req[h][0], amp = g_vr_buzz_req[h][1];
+			if (sec <= 0.f)
+				continue;
+			g_vr_buzz_req[h][0] = 0.f;
+			int res = -1000; // no output to send it on
+			if (vr.buzz_action != XR_NULL_HANDLE && vr.ApplyHapticFeedback)
+			{
+				XrHapticVibration hv = { XR_TYPE_HAPTIC_VIBRATION };
+				hv.duration = (XrDuration)(sec * 1e9f);
+				hv.frequency = XR_FREQUENCY_UNSPECIFIED;
+				hv.amplitude = amp;
+				XrHapticActionInfo hi = { XR_TYPE_HAPTIC_ACTION_INFO };
+				hi.action = vr.buzz_action;
+				hi.subactionPath = vr.hand_path[h];
+				res = (int)vr.ApplyHapticFeedback(vr.session, &hi, (const XrHapticBaseHeader*)&hv);
+			}
+			Msg("* [vr33a] vr frame %u hand %d pulse %.3f s amplitude %.2f sent, result %d", (u32)vr.frames_run, h, sec, amp, res);
+		}
 		// milestone 6 (Amendment 19): button values of this VR frame (vr.frames_run = the number this frame's eyes get as
 		// vr_frame_info::frame). An inactive action or a failed call reads as value 0, inactive.
 		for (int h = 0; h < 2; ++h)

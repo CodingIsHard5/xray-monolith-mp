@@ -4234,6 +4234,9 @@ struct vr_item_state
 	int slot[2];
 	Fvector pouch;            // left pouch, head-relative (side, down as negative y, forward); right = mirrored side
 	float pouch_r, zone_r;
+	bool was_in_pouch, was_in_use; // H3b3: last frame's answers, for the buzz at an ENTRY
+	bool zones_old;            // -vr_zones_old (TEST ONLY, the witness): 11a's sizes and places
+	float use_r(bool body_cls) const { return zones_old ? zone_r : (body_cls ? 0.20f : 0.12f); } // H3b3 (Amendment 46 item 1)
 	Fvector mouth, body;      // head-relative, same convention
 	int state;                // 0 empty, 1 carrying, 2 using (in its zone)
 	int from;                 // pouch index the item came from
@@ -4285,14 +4288,22 @@ static void vr_item_parse()
 		if (sscanf(q + 14, "%f %f %f", &p.x, &p.y, &p.z) == 3)
 			S.pouch.set(-_abs(p.x), p.y, p.z);
 	}
-	S.pouch_r = 0.06f;
+	// H3b3 (Amendment 46 item 1; headset session 5: a medkit held 24 s never came nearer than 19 cm to the 8 cm use ball,
+	// the hand no nearer than 12 cm to a 6 cm pouch ball): zones a hand can find. -vr_zones_old keeps 11a's.
+	S.zones_old = !!strstr(Core.Params, "-vr_zones_old");
+	S.pouch_r = S.zones_old ? 0.06f : 0.11f;
 	S.zone_r = 0.08f;
 	S.mouth.set(0.f, -0.10f, 0.08f);
-	S.body.set(0.f, -0.50f, 0.15f);
+	if (S.zones_old)
+		S.body.set(0.f, -0.50f, 0.15f);
+	else
+		S.body.set(0.f, -0.25f, 0.08f);
 	Msg("* [vr11] consumables in the hand: %s%s%s; pouches slot %d (left) slot %d (right) at side %.3f y %.3f fwd %.3f r %.3f; mouth %.3f %.3f %.3f body %.3f %.3f %.3f r %.3f; cancel cap %.1f s",
 		S.off ? "OFF (-vr_use_off, TEST ONLY)" : "on", S.instant ? "; -vr_use_instant" : "", S.nostart ? "; -vr_use_nostart (TEST ONLY)" : "",
 		S.slot[0], S.slot[1], S.pouch.x, S.pouch.y, S.pouch.z, S.pouch_r, S.mouth.x, S.mouth.y, S.mouth.z, S.body.x, S.body.y, S.body.z,
 		S.zone_r, VR_ITEM_CANCEL_CAP);
+	Msg("* [vr34] zones: %s; pouch r %.3f, body use r %.3f at %.3f %.3f %.3f, mouth use r %.3f; inside a pouch ball nothing is used: %s", S.zones_old ? "OLD (-vr_zones_old, TEST ONLY)" : "H3b3",
+		S.pouch_r, S.use_r(true), S.body.x, S.body.y, S.body.z, S.use_r(false), S.zones_old ? "no (old)" : "yes");
 	Msg("* [vr31] a pouch item let go in the air becomes a real object: %s", S.off ? "off (consumables in the hand are off)" : S.back_old ? "OFF (-vr_pouch_back_old, TEST ONLY)" : "on");
 }
 static void vr_item_point(const vr_input_info& I, const Fvector& o, Fvector& out)
@@ -4416,6 +4427,33 @@ static void vr_item_update(const vr_input_info& I, CActor* A, bool grab, bool of
 			Msg("* [vr11] frame %u cancel expired (age %.3f s, %u frames, skip %s)", I.frame, S.age, af, S.skipped ? "made, dummy still present" : "not made");
 		}
 	}
+	// H3b3 (Amendment 46 item 2): one short pulse to the off hand when the empty hand ENTERS a pouch ball that holds
+	// something, and when a carried item ENTERS its use zone (pouch balls excluded, as for the use itself)
+	{
+		bool in_p = false, in_u = false;
+		// the hand's place alone decides "inside a pouch" (an item put back without leaving the ball is no new entry)
+		const int bp = !geo ? -1 : (S.d_p[0] <= S.pouch_r ? 0 : (S.d_p[1] <= S.pouch_r ? 1 : -1));
+		const bool geo_p = bp >= 0;
+		if (geo && S.state == 0 && off_free)
+		{
+			if (bp >= 0)
+			{
+				LPCSTR bs = g_quick_use_slots[S.slot[bp]];
+				in_p = bs[0] && A->inventory().GetAny(bs);
+			}
+		}
+		if (geo && S.state == 1)
+			in_u = S.d_z <= S.use_r(S.body_class) && !(!S.zones_old && (S.d_p[0] <= S.pouch_r || S.d_p[1] <= S.pouch_r));
+		const bool e_p = in_p && !S.was_in_pouch, e_u = in_u && !S.was_in_use;
+		if ((e_p || e_u) && g_vr_buzz_on)
+		{
+			g_vr_buzz_req[off][0] = 0.04f;
+			g_vr_buzz_req[off][1] = 0.5f;
+			Msg("* [vr33] frame %u hand %d reason %s asked (0.040 s, 0.50)", I.frame, off, e_p ? (bp == 0 ? "pouch0" : "pouch1") : "use_zone");
+		}
+		S.was_in_pouch = geo_p;
+		S.was_in_use = in_u || S.state == 2;
+	}
 	if (S.state == 0)
 	{
 		int p = -1;
@@ -4446,7 +4484,9 @@ static void vr_item_update(const vr_input_info& I, CActor* A, bool grab, bool of
 	else
 	{
 		S.claims = true;
-		const bool in_zone = geo && S.d_z <= S.zone_r;
+		// H3b3: where a pouch ball and the use ball overlap the POUCH wins (nothing is used there; letting go puts it back)
+		const bool in_pouch = geo && !S.zones_old && (S.d_p[0] <= S.pouch_r || S.d_p[1] <= S.pouch_r);
+		const bool in_zone = geo && S.d_z <= S.use_r(S.body_class) && !in_pouch;
 		if (S.state == 1)
 		{
 			if (!grab)
@@ -5077,7 +5117,7 @@ static bool vr_bph_use_step(vr_bph_state& H, const vr_input_info& I, CActor* A, 
 			vr_item_point(I, vr_item_use_class_body(sect) ? s_vr_item.body : s_vr_item.mouth, zc);
 			dz = I.grip[gun].pos.distance_to(zc);
 		}
-		const bool inzone = dz < s_vr_item.zone_r;
+		const bool inzone = dz < s_vr_item.use_r(vr_item_use_class_body(sect)); // H3b3: the bag's items use the same, bigger zones (old: -vr_zones_old)
 		int n = 0, u = 0, dn = 0, du = 0;
 		vr_item_section_count(A, sect, n, u);
 		vr_item_section_count(A, "items_anm_dummy", dn, du);
