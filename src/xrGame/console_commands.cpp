@@ -1397,6 +1397,7 @@ public:
 void vr_stand_calibrate_request(); // player_hud.cpp
 extern Fvector g_vr_hol_hip, g_vr_hol_sho; // player_hud.cpp (H1)
 extern int g_vr_pda_air, g_vr_off_hand; // player_hud.cpp (H2)
+extern float g_vr_floor_offset;         // player_hud.cpp (H3b2)
 extern u32 g_vr_walk_dir; // player_hud.cpp (H3a)
 extern int g_vr_wrist, g_vr_mag_assist, g_vr_body, g_vr_vest;
 static xr_token vr_walk_dir_token[] = {{"head", 0}, {"hand", 1}, {0, 0}};
@@ -2737,6 +2738,7 @@ void CCC_RegisterCommands()
 		CMD4(CCC_Vector3, "vr_holster_shoulder", &g_vr_hol_sho, Fvector().set(-1.f, -1.f, -1.f), Fvector().set(1.f, 2.f, 1.f));
 		// GammaVR H2 (Amendment 43): see player_hud.cpp
 		CMD4(CCC_Integer, "vr_pda_air", &g_vr_pda_air, 0, 1);
+		CMD4(CCC_Float, "vr_floor_offset", &g_vr_floor_offset, -0.5f, 0.5f); // H3b2: metres added to the runtime's floor
 		// GammaVR H3a (Amendment 44): see player_hud.cpp
 		CMD3(CCC_Token, "vr_walk_dir", &g_vr_walk_dir, vr_walk_dir_token);
 		CMD4(CCC_Integer, "vr_wrist", &g_vr_wrist, 0, 1);

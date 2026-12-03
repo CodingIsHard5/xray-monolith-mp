@@ -87,7 +87,8 @@ namespace
 		XrAction fire_action = XR_NULL_HANDLE;   // float, both hands
 		XrAction grab_action = XR_NULL_HANDLE;   // float, both hands
 		bool ext_touch_plus = false;             // XR_META_touch_controller_plus offered and enabled
-		bool ext_frame = false;                  // XR_VALVE_frame_controller_interaction offered and enabled
+		bool ext_frame = false;
+		bool ext_local_floor = false;                  // XR_VALVE_frame_controller_interaction offered and enabled
 		bool input_read = false;                 // at least one read so far
 		u32 input_frame = 0, input_seq = 0;
 		float in_trigger[2] = { 0.f, 0.f }, in_grab[2] = { 0.f, 0.f };
@@ -393,6 +394,8 @@ namespace
 							vr.ext_touch_plus = true;
 						else if (!xr_strcmp(ep[i].extensionName, EXT_FRAME))
 							vr.ext_frame = true;
+						else if (!xr_strcmp(ep[i].extensionName, XR_EXT_LOCAL_FLOOR_EXTENSION_NAME))
+							vr.ext_local_floor = true; // H3b2: the estimated floor, for a runtime without a STAGE floor
 					}
 			}
 		}
@@ -400,8 +403,10 @@ namespace
 			Msg("! [vr3] xrEnumerateInstanceExtensionProperties not found; optional controller extensions not enabled");
 		Msg("* [vr3] extensions offered: %s %d, %s %d", EXT_TOUCH_PLUS, vr.ext_touch_plus ? 1 : 0, EXT_FRAME, vr.ext_frame ? 1 : 0);
 
-		const char* exts[3] = { XR_KHR_D3D11_ENABLE_EXTENSION_NAME, nullptr, nullptr };
+		const char* exts[4] = { XR_KHR_D3D11_ENABLE_EXTENSION_NAME, nullptr, nullptr, nullptr };
 		uint32_t n_exts = 1;
+		if (vr.ext_local_floor)
+			exts[n_exts++] = XR_EXT_LOCAL_FLOOR_EXTENSION_NAME;
 		if (vr.ext_touch_plus)
 			exts[n_exts++] = EXT_TOUCH_PLUS;
 		if (vr.ext_frame)
@@ -495,23 +500,43 @@ namespace
 		// milestone 7b (Amendment 23): a STAGE (floor-level) space, ONLY to measure the head's height above the floor for the
 		// standing calibration; LOCAL stays the tracking space. Created only when the runtime lists STAGE.
 		{
-			bool has_stage = false;
+			bool has_stage = false, has_lfloor = false;
+			// H3b2 TEST ONLY: -vr_stage_off acts as a runtime that offers no STAGE floor
+			const bool stage_off = !!strstr(Core.Params, "-vr_stage_off");
 			uint32_t ns = 0;
 			if (vr.EnumerateReferenceSpaces && XR_SUCCEEDED(vr.EnumerateReferenceSpaces(vr.session, 0, &ns, nullptr)) && ns)
 			{
 				xr_vector<XrReferenceSpaceType> st(ns);
 				if (XR_SUCCEEDED(vr.EnumerateReferenceSpaces(vr.session, ns, &ns, st.data())))
 					for (uint32_t i = 0; i < ns && i < st.size(); ++i)
+					{
 						if (st[i] == XR_REFERENCE_SPACE_TYPE_STAGE)
 							has_stage = true;
+						else if (st[i] == XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR)
+							has_lfloor = true;
+					}
 			}
-			if (has_stage)
+			if (has_stage && !stage_off)
 			{
 				rsi.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STAGE;
 				if (!vr_check(vr.CreateReferenceSpace(vr.session, &rsi, &vr.stage), "xrCreateReferenceSpace(STAGE)"))
 					vr.stage = XR_NULL_HANDLE;
 			}
-			Msg("* [vr3] floor-level space (STAGE): %s", !has_stage ? "not offered" : vr.stage != XR_NULL_HANDLE ? "created (floor height only)" : "creation failed");
+			Msg("* [vr3] floor-level space (STAGE): %s", !has_stage ? "not offered" : stage_off ? "offered, not used (-vr_stage_off, TEST ONLY)" :
+				vr.stage != XR_NULL_HANDLE ? "created (floor height only)" : "creation failed");
+			// H3b2 (Amendment 45): no STAGE floor: the estimated floor LOCAL_FLOOR, when the runtime lists it. The same handle
+			// carries it: it is used only to measure the head's height above the floor.
+			LPCSTR src = vr.stage != XR_NULL_HANDLE ? "STAGE" : "none";
+			if (vr.stage == XR_NULL_HANDLE && has_lfloor)
+			{
+				rsi.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR;
+				if (vr_check(vr.CreateReferenceSpace(vr.session, &rsi, &vr.stage), "xrCreateReferenceSpace(LOCAL_FLOOR)"))
+					src = "LOCAL_FLOOR";
+				else
+					vr.stage = XR_NULL_HANDLE;
+			}
+			Msg("* [vr32] floor source: %s (STAGE offered %d, LOCAL_FLOOR offered %d, extension %s %d)", src, has_stage ? 1 : 0, has_lfloor ? 1 : 0,
+				XR_EXT_LOCAL_FLOOR_EXTENSION_NAME, vr.ext_local_floor ? 1 : 0);
 		}
 
 		vr.actions_ok = vr_init_actions();

@@ -30,6 +30,7 @@ class CUIPdaWnd : public CUIDialogWnd
 protected:
 	CUITabControl* UITabControl;
 	CUI3tButton* m_btn_close;
+	CUI3tButton* m_vr_calib; // GammaVR H3b2: "Calibrate height", a marked stopgap (VR runs only; NULL otherwise)
 
 	CUIStatic* UIMainPdaFrame;
 	CUIStatic* UINoice;

@@ -34,6 +34,10 @@
 #include "../xrEngine/XR_IOConsole.h"
 #include "ui\UIProgressBar.h"
 #include "player_hud.h"
+#include "UI3tButton.h"
+#include "UILines.h"
+#include "../../xrEngine/vr_hooks.h" // GammaVR H3b2: vr_m3_vr
+void vr_stand_calibrate_request();    // player_hud.cpp
 
 u32 g_pda_info_state = 0;
 
@@ -117,6 +121,28 @@ void CUIPdaWnd::Init()
 
 	RebuildExtraTabs();
 
+	// GammaVR H3b2 (Amendment 45): "Calibrate height". Stand straight and press it: the standing height is taken again
+	// (as the console command vr_stand_calibrate). A STOPGAP on the PDA, since the headset has no options menu; it is to
+	// go when a real-world way exists (docs/diegetic_ui_plan.md). Made in code so that no layout file is touched.
+	m_vr_calib = NULL;
+	if (vr_m3_vr())
+	{
+		m_vr_calib = xr_new<CUI3tButton>();
+		m_vr_calib->SetAutoDelete(true);
+		AttachChild(m_vr_calib);
+		// inside the PDA's cursor box (m_cursor_box, screen 117..903 x 39..731; this window starts at 112, 34)
+		m_vr_calib->SetWndPos(Fvector2().set(540.f, 655.f));
+		m_vr_calib->SetWndSize(Fvector2().set(240.f, 27.f));
+		m_vr_calib->InitButton(m_vr_calib->GetWndPos(), m_vr_calib->GetWndSize());
+		m_vr_calib->InitTexture("ui_inGame2_pda_button");
+		m_vr_calib->TextItemControl()->SetFont(UI().Font().pFontLetterica16Russian);
+		m_vr_calib->TextItemControl()->SetTextAlignment(CGameFont::alCenter);
+		m_vr_calib->TextItemControl()->SetVTextAlignment(valCenter);
+		m_vr_calib->TextItemControl()->SetText("Calibrate height (VR, temporary)");
+		m_vr_calib->SetMessageTarget(this);
+		Msg("* [vr32] PDA button 'Calibrate height' made at %.0f %.0f size %.0f x %.0f (PDA window units; a stopgap)", 540.f, 655.f, 240.f, 27.f);
+	}
+
 	UINoice = xr_new<CUIStatic>();
 	UINoice->SetAutoDelete(true);
 	CUIXmlInit::InitStatic(uiXml, "noice_static", 0, UINoice);
@@ -185,7 +211,12 @@ void CUIPdaWnd::SendMessage(CUIWindow* pWnd, s16 msg, void* pData)
 		}
 	case BUTTON_CLICKED:
 		{
-			if (pWnd == m_btn_close)
+			if (m_vr_calib && pWnd == m_vr_calib)
+			{
+				Msg("* [vr32] PDA button 'Calibrate height' pressed");
+				vr_stand_calibrate_request();
+			}
+			else if (pWnd == m_btn_close)
 			{
 				if (smart_cast<CPda*>(Actor()->inventory().ActiveItem()))
 					Actor()->inventory().Activate(NO_ACTIVE_SLOT);

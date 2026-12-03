@@ -3696,6 +3696,25 @@ static bool vr_stand_height_setting(float& h)
 	return s_have == 1;
 }
 
+// H3b2 (Amendment 45): vr_floor_offset, metres, kept in the user's settings (console) or given at launch
+// (-vr_floor_offset M, which wins). The real floor is taken to be the runtime's floor PLUS this, so the head's height
+// above the floor, and with it the camera's height above the feet, is the runtime's reading MINUS it. 0 by default.
+float g_vr_floor_offset = 0.f;
+static float vr_floor_offset()
+{
+	static float s_h = 0.f;
+	static int s_have = -1;
+	if (s_have < 0)
+	{
+		s_have = 0;
+		if (LPCSTR p = strstr(Core.Params, "-vr_floor_offset "))
+			if (sscanf(p + sizeof("-vr_floor_offset ") - 1, "%f", &s_h) == 1)
+				s_have = 1;
+	}
+	float v = s_have == 1 ? s_h : g_vr_floor_offset;
+	clamp(v, -0.5f, 0.5f);
+	return v;
+}
 struct vr_crouch_state
 {
 	const CActor* actor;  // the actor the calibration belongs to
@@ -3709,8 +3728,9 @@ struct vr_crouch_state
 	int applied;          // last state handed to g_cl_CheckControls: 0/1/2 as 'want', 3 = button crouch (see vr_crouch_bits)
 	u32 wf;               // wish bits g_cl_CheckControls used last (log only)
 	float off;            // calibration offset: y_calib - start head y (g_vr_track.head0_y); set only at calibration
+	bool H_floor;         // H3b2: H came from the floor reading (not a setting or the default): it follows vr_floor_offset
 	bool floor_rule;      // H1: the runtime gave a floor at calibration: camera height above the feet = head above the floor
-	float floor_h;        // H1: the head's height above the runtime's floor at calibration (not clamped)
+	float floor_h;        // H1: the head's height above the runtime's floor at calibration (not clamped; H3b2: without vr_floor_offset)
 	bool btn;             // crouch button toggle flag (opt-in action crouch_toggle)
 	bool btn_prev[2];     // raw button state of the last read, per hand (rising edge)
 	bool btn_raw;         // raw button state of the last read, either hand (log)
@@ -3790,11 +3810,12 @@ static void vr_crouch_update(const vr_input_info& I, CActor* A, bool allowed, bo
 			src = "setting";
 		else if (I.floor_valid)
 		{
-			h = I.floor_head_y;
+			h = I.floor_head_y - vr_floor_offset();
 			src = "floor";
 		}
 		else
 			h = 1.66f;
+		C.H_floor = !xr_strcmp(src, "floor");
 		clamp(h, 1.f, 2.2f);
 		C.H = h;
 		// the view path maps the START head pose (first VR frame) onto the VR base, so the base is lowered by the head's
@@ -3810,9 +3831,19 @@ static void vr_crouch_update(const vr_input_info& I, CActor* A, bool allowed, bo
 		C.floor_h = I.floor_valid ? I.floor_head_y : 0.f;
 		Msg("* [vr23] floor rule %s: head %.4f m above the runtime's floor at calibration%s", C.floor_rule ? "ON" : "OFF", C.floor_h,
 			I.floor_valid ? (s_floor_old ? " (-vr_floor_old)" : "") : " (the runtime gave no floor)");
+		Msg("* [vr32] frame %u calibrated: stand height %.4f (source %s), head above the runtime's floor %.4f, vr_floor_offset %.4f", I.frame, C.H, src, C.floor_h,
+			vr_floor_offset());
+	}
+	if (C.H_floor) // H3b2: a floor offset changed after the calibration moves the standing height with the camera
+	{
+		float h = C.floor_h - vr_floor_offset();
+		clamp(h, 1.f, 2.2f);
+		C.H = h;
 	}
 	// H1 check line, every read: the head's height above the runtime's floor now
 	Msg("* [vr23f] frame %u floor %d head_above_floor %.4f state %d H %.4f", I.frame, I.floor_valid ? 1 : 0, I.floor_head_y, C.want, C.H);
+	Msg("* [vr32f] frame %u floor_offset %.4f base_floor_h %.4f r %.4f", I.frame, vr_floor_offset(), C.floor_rule ? C.floor_h - vr_floor_offset() : 0.f,
+		C.H > 0.f ? (C.H + I.head.pos.y - C.y_calib) / C.H : 0.f);
 	C.dy = I.head.pos.y - C.y_calib;
 	C.r = (C.H + C.dy) / C.H;
 	C.want = vr_crouch_physical() ? vr_crouch_step(C.want, C.r) : 0;
@@ -3870,7 +3901,7 @@ float vr_base_height(const CActor* A, float current_h, float standing_h)
 	// H1: the floor rule. The calibrated pose sits floor_h above the feet instead of at the game's standing height (the
 	// button crouch still lowers it by what the game's crouch lowers the camera).
 	if (mine && C.floor_rule)
-		h = C.floor_h - (standing_h - h);
+		h = C.floor_h - vr_floor_offset() - (standing_h - h); // H3b2: the offset acts at once, not only at the next calibration
 	return h - (mine ? C.off : 0.f);
 }
 // H1: the calibrated standing eye height (1.66 before any calibration); the holster places scale with it
@@ -4195,6 +4226,8 @@ bool vr_lam2_skip();                                                        // A
 void vr_item_section_count(CActor* A, LPCSTR sect, int& n, int& uses);      // ActorInput.cpp
 void vr_bpx_probe_step(CActor* A, u32 frame, bool hand_valid, const Fvector& hand);   // ActorInput.cpp (B2b probe)
 static const float VR_ITEM_CANCEL_CAP = 4.0f;
+bool vr_bpt_drop(CActor* A, int id, const Fvector& pos); // ActorInput.cpp (B2b); H3b2 uses them for the pouch item
+int vr_bpt_dropped(int id, const Fvector& bc, Fvector& centre, int mode, const Fmatrix& xf, const Fvector& lv, const Fvector& av, bool& was_set, Fmatrix& att);
 struct vr_item_state
 {
 	bool parsed, off, instant, nostart;
@@ -4215,6 +4248,12 @@ struct vr_item_state
 	bool claims;              // the off hand's grip belongs to this code this frame
 	bool dummy;
 	float d_p[2], d_z;
+	// H3b2 (Caden's ruling 2026-11-30): a pouch item let go in the air is a real object and falls
+	bool back_old;            // -vr_pouch_back_old (TEST ONLY, the witness): it returns to the pouch wherever it is let go
+	int drop_id1;             // the dropped object's id PLUS ONE (0 = none), followed in the log ([vr31d])
+	int drop_set;             // 1 once it was placed at rest at the hand
+	u32 drop_frame;
+	Fmatrix drop_xf;
 };
 static vr_item_state s_vr_item = {};
 bool vr_item_claims() { return s_vr_item.claims; }
@@ -4227,6 +4266,7 @@ static void vr_item_parse()
 	S.off = !!strstr(Core.Params, "-vr_use_off");
 	S.instant = !!strstr(Core.Params, "-vr_use_instant");
 	S.nostart = !!strstr(Core.Params, "-vr_use_nostart");
+	S.back_old = !!strstr(Core.Params, "-vr_pouch_back_old");
 	S.slot[0] = 0;
 	S.slot[1] = 1;
 	if (LPCSTR q = strstr(Core.Params, "-vr_pouches "))
@@ -4253,6 +4293,7 @@ static void vr_item_parse()
 		S.off ? "OFF (-vr_use_off, TEST ONLY)" : "on", S.instant ? "; -vr_use_instant" : "", S.nostart ? "; -vr_use_nostart (TEST ONLY)" : "",
 		S.slot[0], S.slot[1], S.pouch.x, S.pouch.y, S.pouch.z, S.pouch_r, S.mouth.x, S.mouth.y, S.mouth.z, S.body.x, S.body.y, S.body.z,
 		S.zone_r, VR_ITEM_CANCEL_CAP);
+	Msg("* [vr31] a pouch item let go in the air becomes a real object: %s", S.off ? "off (consumables in the hand are off)" : S.back_old ? "OFF (-vr_pouch_back_old, TEST ONLY)" : "on");
 }
 static void vr_item_point(const vr_input_info& I, const Fvector& o, Fvector& out)
 {
@@ -4337,6 +4378,22 @@ static void vr_item_update(const vr_input_info& I, CActor* A, bool grab, bool of
 		vr_item_section_count(A, "items_anm_dummy", dn, du);
 		S.dummy = dn > 0;
 	}
+	// H3b2: the pouch item that was let go in the air: placed once at rest where the hand was (the game's own drop throws
+	// it along the view), then only followed, for 900 frames or until it is gone or owned again
+	if (S.drop_id1 > 0)
+	{
+		Fvector dc, zero;
+		zero.set(0.f, 0.f, 0.f);
+		Fmatrix da;
+		bool ws = false;
+		const int st = vr_bpt_dropped(S.drop_id1 - 1, zero, dc, S.drop_set ? 0 : 1, S.drop_xf, zero, zero, ws, da);
+		if (ws)
+			S.drop_set = 1;
+		Msg("* [vr31d] frame %u dropped id %d %s placed %d at %.4f %.4f %.4f dt %.5f", I.frame, S.drop_id1 - 1, st == 0 ? "GONE" : st == 1 ? "owned" : "free", S.drop_set, dc.x,
+			dc.y, dc.z, Device.fTimeDelta);
+		if (st == 0 || (st == 1 && S.drop_set) || I.frame - S.drop_frame >= 900)
+			S.drop_id1 = 0;
+	}
 	// the pending cancel
 	if (S.pending)
 	{
@@ -4395,7 +4452,31 @@ static void vr_item_update(const vr_input_info& I, CActor* A, bool grab, bool of
 			if (!grab)
 			{
 				S.state = 0;
-				Msg("* [vr11] frame %u released: '%s' back to pouch %d, nothing used", I.frame, S.sect.c_str(), S.from);
+				// H3b2: let go outside both pouches (and outside its use zone, or this would be state 2): a real object at the hand
+				const bool at_pouch = !geo || S.d_p[0] <= S.pouch_r || S.d_p[1] <= S.pouch_r;
+				PIItem it = (S.back_old || at_pouch) ? nullptr : A->inventory().GetAny(S.sect.c_str());
+				if (it)
+				{
+					int n0 = 0, u0 = 0;
+					vr_item_section_count(A, S.sect.c_str(), n0, u0);
+					Fmatrix t, hw;
+					vr_pose_matrix(I.grip[off], t);
+					hw.mul_43(g_vr_track.track_to_world, t);
+					const int id = int(it->object().ID());
+					const bool ok = vr_bpt_drop(A, id, hw.c);
+					if (ok)
+					{
+						S.drop_id1 = id + 1;
+						S.drop_set = 0;
+						S.drop_frame = I.frame;
+						S.drop_xf = hw;
+					}
+					Msg("* [vr31] frame %u released in the air: '%s' id %d from pouch %d at %.4f %.4f %.4f (d_pouch %.4f %.4f d_zone %.4f), count %d: the game's drop %s", I.frame,
+						S.sect.c_str(), id, S.from, hw.c.x, hw.c.y, hw.c.z, S.d_p[0], S.d_p[1], S.d_z, n0, ok ? "sent" : "NOT sent (the item is not ours)");
+				}
+				else
+					Msg("* [vr11] frame %u released: '%s' back to pouch %d, nothing used%s", I.frame, S.sect.c_str(), S.from,
+						S.back_old ? " (-vr_pouch_back_old)" : at_pouch ? "" : " (no such item is left)");
 			}
 			else if (in_zone)
 			{
@@ -4468,6 +4549,7 @@ static void vr_item_reset()
 	s_vr_iv.failed = false;
 	s_vr_item.state = 0;
 	s_vr_item.pending = false;
+	s_vr_item.drop_id1 = 0;
 }
 static void vr_item_draw(IDSGraphManager* DM)
 {
@@ -4782,6 +4864,7 @@ struct vr_bph_state
 	int out_id1;        // the one real item in the hand once the carried model's box centre has left the bag
 	bool copy;          // it came off a stack: the stack's model is back at its place, the hand shows one copy
 	bool eatable, pick_failed;
+	bool back_old;      // -vr_bag_back_old (TEST ONLY, H3b2's witness): the code before H3b2 (an emptied kind can be grabbed; a failed pick is remembered over later grabs)
 	int use;            // 0 none, 1 called and not yet landed, 2 cancelled (re-armed outside the zone once FDDA is idle)
 	int base_n, base_u;
 	u32 use_frame;
@@ -4931,6 +5014,8 @@ static void vr_bph_parse()
 	H.vel_off = !!strstr(Core.Params, "-vr_bp_vel_off");
 	H.set_off = !!strstr(Core.Params, "-vr_bp_set_off");
 	H.free_off = !!strstr(Core.Params, "-vr_bp_free_off");
+	H.back_old = !!strstr(Core.Params, "-vr_bag_back_old");
+	Msg("* [vr30] H3b2 bag rules (an emptied kind cannot be grabbed; every grab may take the item out): %s", H.back_old ? "OFF (-vr_bag_back_old, TEST ONLY)" : "on");
 	H.rd_off = !!strstr(Core.Params, "-vr_rd_off") || H.free_off || H.set_off || H.out_off;
 	Msg("* [vr21] rounds out of a box one at a time: %s; put-back reach %.2f m", H.rd_off ? "OFF (-vr_rd_off or an older step's switch, TEST ONLY)" : "on", VR_RD_BACK);
 	Msg("* [vr20] the item in the hand is free of the bag: %s", H.free_off ? "OFF (-vr_bp_free_off, TEST ONLY)" : "on");
@@ -5910,6 +5995,8 @@ static bool vr_bph_update(const vr_input_info& I, CActor* A, bool grab)
 		const vr_bpi_entry& e = B.list[i];
 		if (!e.vis)
 			continue;
+		if (e.count <= 0 && !H.back_old) // H3b2 (shape A): none of this kind is left in the bag, so nothing is drawn and nothing is there to take
+			continue;
 		Fmatrix L, iL;
 		vr_bph_local(e, L);
 		iL.invert(L);
@@ -5939,6 +6026,8 @@ static bool vr_bph_update(const vr_input_info& I, CActor* A, bool grab)
 	ih.invert(hand);
 	H.hand_local.mul_43(ih, w);
 	H.carried1 = best + 1;
+	if (!H.back_old) // H3b2 (shape B): a pick that failed for an earlier grab says nothing about this one
+		H.pick_failed = false;
 	Msg("* [vr14] frame %u grab: model %d '%s' (count %d) in the hand, %.4f m from its box centre (hand at %.4f %.4f %.4f, bag frame)", I.frame, best, e.sect.c_str(),
 		e.count, bd, p.x, p.y, p.z);
 	return true;
