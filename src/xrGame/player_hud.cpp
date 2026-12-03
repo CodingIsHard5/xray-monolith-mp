@@ -4476,7 +4476,7 @@ static void vr_item_update(const vr_input_info& I, CActor* A, bool grab, bool of
 				}
 				else
 					Msg("* [vr11] frame %u released: '%s' back to pouch %d, nothing used%s", I.frame, S.sect.c_str(), S.from,
-						S.back_old ? " (-vr_pouch_back_old)" : at_pouch ? "" : " (no such item is left)");
+						(S.back_old || at_pouch) ? "" : " (no such item is left)"); // the old rule's line is word for word 11a's
 			}
 			else if (in_zone)
 			{
