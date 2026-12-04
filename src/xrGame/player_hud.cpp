@@ -1590,12 +1590,12 @@ struct vr_vest_state
 {
 	Fvector head, hf;
 	u32 head_frame;
-	Fvector spot[4];
-	u32 spot_frame[4];
+	Fvector spot[6]; // 0-3: magazine pouch, hip, shoulder, PDA; 4-5: the two item pouches (H3b3)
+	u32 spot_frame[6];
 	bool tried;
 	IRenderVisual* vest;
-	IRenderVisual* thing[4];
-	Fmatrix vest_xf, thing_xf[4];
+	IRenderVisual* thing[6];
+	Fmatrix vest_xf, thing_xf[6];
 };
 static vr_vest_state s_vr_vest = {};
 static void vr_vest_reset()
@@ -1603,7 +1603,7 @@ static void vr_vest_reset()
 	vr_vest_state& V = s_vr_vest;
 	if (V.vest)
 		::Render->model_Delete(V.vest);
-	for (int i = 0; i < 4; ++i)
+	for (int i = 0; i < 6; ++i)
 		if (V.thing[i])
 			::Render->model_Delete(V.thing[i]);
 	V = vr_vest_state();
@@ -4366,7 +4366,7 @@ static void vr_item_update(const vr_input_info& I, CActor* A, bool grab, bool of
 	S.prev_grab = grab;
 	const bool geo = I.head.valid && I.grip[off].valid;
 	S.d_p[0] = S.d_p[1] = S.d_z = 1000.f;
-	if (geo)
+	if (I.head.valid)
 	{
 		Fvector c;
 		for (int p = 0; p < 2; ++p)
@@ -4375,8 +4375,15 @@ static void vr_item_update(const vr_input_info& I, CActor* A, bool grab, bool of
 			if (p == 1)
 				o.x = -o.x;
 			vr_item_point(I, o, c);
-			S.d_p[p] = I.grip[off].pos.distance_to(c);
+			if (geo)
+				S.d_p[p] = I.grip[off].pos.distance_to(c);
+			if (!S.zones_old)
+				vr_vest_spot(4 + p, c); // H3b3: the item pouch is drawn where its zone is (a kit case, as the other places); needs the head only
 		}
+	}
+	if (geo)
+	{
+		Fvector c;
 		if (S.state)
 		{
 			vr_item_point(I, S.body_class ? S.body : S.mouth, c);
@@ -10088,7 +10095,7 @@ static void vr_vest_draw(IDSGraphManager* DM)
 	vr_vest_state& V = s_vr_vest;
 	const bool on = !vr_body_old() && g_vr_vest != 0;
 	const u32 now = g_vr_track.frame + 1;
-	int things = 0;
+	int things = 0, item_things = 0;
 	bool vest = false;
 	if (on)
 	{
@@ -10096,7 +10103,7 @@ static void vr_vest_draw(IDSGraphManager* DM)
 		{
 			V.tried = true;
 			V.vest = ::Render->model_Create(VR_VEST_VISUAL);
-			for (int i = 0; i < 4; ++i)
+			for (int i = 0; i < 6; ++i)
 				V.thing[i] = ::Render->model_Create(VR_VEST_THING_VISUAL);
 			Msg("* [vr28] vest model '%s' %s; place model '%s' %s", VR_VEST_VISUAL, V.vest ? "made" : "MISSING", VR_VEST_THING_VISUAL,
 				V.thing[0] ? "made" : "MISSING");
@@ -10112,12 +10119,15 @@ static void vr_vest_draw(IDSGraphManager* DM)
 			DM->add_Dynamic(V.vest, &V.vest_xf);
 			vest = true;
 		}
-		for (int i = 0; i < 4; ++i)
+		for (int i = 0; i < 6; ++i)
 			if (V.thing[i] && head_ok && V.spot_frame[i] && now - V.spot_frame[i] <= 2)
 			{
 				vr_vest_place(V.thing[i], V.spot[i], V.hf, V.thing_xf[i]);
 				DM->add_Dynamic(V.thing[i], &V.thing_xf[i]);
-				++things;
+				if (i < 4)
+					++things; // the [vr28] count stays the four places of H3a; the item pouches are in [vr28i]
+				else
+					++item_things;
 			}
 	}
 	if (vr_mag_log_window())
@@ -10156,6 +10166,10 @@ static void vr_vest_draw(IDSGraphManager* DM)
 			inv.transform_tiny(pt, pc);
 		}
 		Msg("* [vr28v] frame %u eye %d plate_track %.4f %.4f %.4f", g_vr_track.frame, g_stereo_bench_eye, pt.x, pt.y, pt.z);
+		// H3b3: the two item pouches' drawn places (tracking space; the kit case's box centre) and how many of them drew
+		Msg("* [vr28i] frame %u eye %d item_things %d item0 %.4f %.4f %.4f age %d item1 %.4f %.4f %.4f age %d", g_vr_track.frame, g_stereo_bench_eye, item_things,
+			V.spot[4].x, V.spot[4].y, V.spot[4].z, V.spot_frame[4] ? int(now - V.spot_frame[4]) : -1, V.spot[5].x, V.spot[5].y, V.spot[5].z,
+			V.spot_frame[5] ? int(now - V.spot_frame[5]) : -1);
 	}
 }
 
