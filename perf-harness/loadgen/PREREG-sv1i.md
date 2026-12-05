@@ -241,3 +241,27 @@ measure question (addition a) is read without the coverage addition (b).
 Extra guess for the wrong-guess list: that the v1 spawner would run at all (I gave the check 92 %): wrong.
 New guess: v2 prints its DONE line in both boots, 80 %. Most likely failure: object id 0 is not reachable through
 level.object_by_id on the server, in which case there is again only the "installed v2" line.
+
+### 9a. Overseer condition: smoke first, and a spawner-fired gate (written 2026-12-05 04:48, before the smoke)
+
+The Overseer approved the plan in 9 on one condition: v1 failed on a fact I already had, so the order is fix, show the
+fix works, then rerun. Before k3/k4 there is one short smoke boot of the check exe, alone, no clients, and only the
+spawner's own log lines are looked at (did it fire, which classes spawned, which refused). No timer line and no
+check-arm counter is opened. If the spawner fires (a DONE line with made >= 1), k3/k4 run. If it does not, I stop and
+tell the Overseer; k3/k4 are not spent.
+
+What I did out of order, plainly: Security's VERIFIED arrived before the Overseer's condition and I started k3/k4 at
+04:47:25. The condition arrived seconds later; I stopped the task at about 04:47:35, some 10 s into the k3 boot. The
+harness stopped the server and released the claim; out/coop_k3 holds only claim.txt and conditions.txt, nothing was
+read. That aborted start is not a boot of the set and not a retry; the registered pair k3/k4 is still to run, and
+coop_series.sh recreates out/coop_k3 at its start.
+
+Smoke: `COOP_BIN=bin_sv1ic tools/coop_smoke1i.sh` (new script, own shared claim of 12 min, stops at the DONE line or
+after 300 s, then waits 20 s and notes whether the server is still alive). Output out/smoke1i_spawn.txt holds the
+SPAWN1I lines and their counts only. The smoke is not a boot of set K and is not read by the reader. Guess: DONE line
+seen 80 %; made 12 to 22 of 29; the server alive 20 s later 90 %.
+
+Reader gate added (COMPLETE, rc 3): each check boot needs one DONE line whose made count is at least 1 and equals the
+number of SPAWN1I class lines. A silent no-op, or a DONE with made 0, reads INCOMPLETE and never as coverage. No other
+reader line changes; thresholds, check arm and rules are as registered. The selftest (27/27) now removes its temp
+folder (Security's LOW). This reader change is made after an INCOMPLETE that showed no numbers, so it is not a re-score.

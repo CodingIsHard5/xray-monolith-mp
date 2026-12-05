@@ -16,7 +16,8 @@ MODE measure:
   COMPLETE, timed boots: per window at least 20 COOP_SVPROF2 lines with every x_ slot and mk_ count, and at least 20
     COOP_SVPROF lines with sv_make. rc 3.
   COMPLETE, each check boot: one whole COOP_IMPCHK block and one whole COOP_EXPCHK block (header, `classes` class
-    lines, END line, one packets/calls value; the LAST whole block is used) and one SPAWN1I_DONE line. rc 3.
+    lines, END line, one packets/calls value; the LAST whole block is used) and one SPAWN1I_DONE line whose made count
+    is at least 1 and equals the number of SPAWN1I class lines (the spawner fired; added 2026-12-05, erratum 9). rc 3.
   CHECK ARM, each boot. Import (as sv1h): dis_en = dis_cast = dis_body = 0; overflow = 0; every class dis = 0;
     objs >= 50,000,000; class counts sum to objs; classes >= 10; body_yes > 0; a class with actor > 0, a creature class
     that is not the actor, a class that is not a creature. Export: dis_en = dis_cast = dis_skip = 0; overflow = 0; every
@@ -42,6 +43,7 @@ MODE fix:
   RULE on GAIN total, ns per reaching entity: >= 80 GAIN CONFIRMED; 20 to 80 PARTIAL; under 20 NO GAIN. For the
     Overseer. Also printed, no line: ms/s beside each, and the same at n8.
 """
+import shutil
 import os, re, sys, statistics as st
 
 WINS = ['n0a', 'n0b', 'n1', 'n2', 'n4', 'n8']
@@ -251,10 +253,15 @@ def measure(dirs):
         cf = os.path.join(d, 'conditions.txt')
         print('   ' + (open(cf).read().strip().replace('\n', ' ') if os.path.exists(cf) else 'conditions.txt MISSING'))
         c = read_check(d)
-        if c is None or c['imp'] is None or c['exp'] is None or len(c['done']) != 1:
+        fired = (c is not None and len(c['done']) == 1 and int(c['done'][0][0]) >= 1
+                 and int(c['done'][0][0]) == len(c['made']))
+        if c is None or c['imp'] is None or c['exp'] is None or not fired:
             what = 'no server.log' if c is None else (f'import block {"ok" if c["imp"] else "MISSING"}, export block '
-                                                    f'{"ok" if c["exp"] else "MISSING"}, SPAWN1I_DONE lines {len(c["done"])}')
-            print(f'   check boot{i}: {what}: COMPLETE needs one whole block of each and one DONE line'); bad = 1
+                                                    f'{"ok" if c["exp"] else "MISSING"}, SPAWN1I_DONE lines {len(c["done"])}, '
+                                                    f'DONE made {c["done"][0][0] if len(c["done"]) == 1 else "-"}, '
+                                                    f'SPAWN1I class lines {len(c["made"])}')
+            print(f'   check boot{i}: {what}: COMPLETE needs one whole block of each, one DONE line, and the spawner '
+                  f'fired (DONE made >= 1 and equal to the number of SPAWN1I class lines)'); bad = 1
         chk.append(c)
     if bad:
         print('INCOMPLETE: no reading'); return 3
@@ -442,6 +449,9 @@ def selftest():
     _check(D('k3'), spawn=('SM_BLOOD',))
     rc, o = run(measure, [D('m1'), D('m2'), D('k1'), D('k3')])
     case('covered needs both boots', rc == 0 and 'covered 1 of 29 tried: SM_BLOOD' in o, o)
+    _check(D('k0'), spawn=())
+    rc, o = run(measure, [D('m1'), D('m2'), D('k1'), D('k0')])
+    case('spawner made 0 is INCOMPLETE', rc == 3 and 'spawner fired' in o and 'DONE made 0' in o, o)
     _timed(D('lo1'), en_ns=3.0, cast_ns=9.0); _timed(D('lo2'), en_ns=3.0, cast_ns=9.0)
     rc, o = run(measure, [D('lo1'), D('lo2'), D('k1'), D('k2')])
     case('small pair is DROP', rc == 0 and '  DROP' in o, o)
@@ -470,7 +480,8 @@ def selftest():
     _timed(D('p1'), en_ns=3.0, cast_ns=100.0); _timed(D('p2'), en_ns=3.0, cast_ns=100.0)
     rc, o = run(fix, [D('m1'), D('m2'), D('p1'), D('p2')])
     case('middle gain is PARTIAL', rc == 0 and 'PARTIAL' in o, o)
-    print(f'selftest: {n[1]}/{n[0]} passed ({td})')
+    shutil.rmtree(td, ignore_errors=True)
+    print(f'selftest: {n[1]}/{n[0]} passed')
     return 0 if n[0] == n[1] else 1
 
 
