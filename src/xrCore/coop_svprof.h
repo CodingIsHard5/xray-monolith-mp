@@ -80,8 +80,8 @@ enum ECoopSvProfSlot
 	// step 1g: the loopback import (xrServer::Process_update), timed on 1 object in 61 only; consecutive laps. Measure only.
 	csp_i_cal,          // an empty lap: the cost of the lap clock itself (subtract from each lap below)
 	csp_i_lookup,       // ID_to_entity
-	csp_i_en,           // E && xr_enet::enabled() (a strstr on Core.Params)
-	csp_i_cast,         // the rest of the co-op body check (m_coop_orphaned, smart_cast to the actor class, owner)
+	csp_i_en,           // 1g: E && xr_enet::enabled() (a strstr on Core.Params); 1h: E && the value read once per packet
+	csp_i_cast,         // the rest of the co-op body check (m_coop_orphaned, [1h: creature test first,] actor smart_cast, owner)
 	csp_i_read,         // net_Ready + UPDATE_Read + the size check, chunk larger than 1 byte
 	csp_i_read1,        // the same, chunk of 0 or 1 byte
 	csp_count

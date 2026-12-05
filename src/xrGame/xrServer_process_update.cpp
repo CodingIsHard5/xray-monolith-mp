@@ -23,6 +23,9 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 	const bool coop_prof = coop_svprof_on() && coop_svprof_on_game_thread();
 	static u32 s_coop_imp_n = 0;
 	u32 coop_objs = 0, coop_sz1 = 0, coop_samp_n = 0, coop_samp_sz1 = 0, coop_body = 0, coop_noent = 0;
+	// step 1h, fix A1: the co-op transport switch is read once per packet, not once per object. It is a search of the
+	// command line, which is only written during start-up and between benchmark runs, never while a level is running.
+	const bool coop_udp = xr_enet::enabled();
 	// while has information
 	while (!P.r_eof())
 	{
@@ -76,11 +79,15 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 		// owner walked to. The player's M_CL_UPDATE is the co-op authority for their own body
 		// (§15) — the server's own copy of it must not compete. Same principle as keeping player
 		// actors out of the outgoing update stream, applied to the incoming writeback.
-		const bool coop_en = E && xr_enet::enabled();
+		const bool coop_en = E && coop_udp;
 		coop_lap.mark(csp_i_en);
+		// step 1h, fix A2: ask the one-virtual-call question "is this a creature at all?" before the costly type
+		// test. An actor is a creature (CSE_ALifeCreatureActor derives from CSE_ALifeCreatureAbstract, the only class
+		// that overrides cast_creature_abstract), so the answer for every object is unchanged.
 		const bool coop_player_body = coop_en
 			&& (E->m_coop_orphaned
-				|| (smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner && E->owner != GetServerClient()));
+				|| (E->cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner
+					&& E->owner != GetServerClient()));
 		coop_lap.mark(csp_i_cast);
 		if (coop_player_body)
 		{
