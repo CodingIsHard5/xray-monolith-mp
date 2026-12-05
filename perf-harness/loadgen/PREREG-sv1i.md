@@ -175,3 +175,29 @@ per-window rates and not from a feeling for size.
 6. Zero clients decides. With per-client packets (`per_client`, off in these boots) the loop would run once per
    client and the cost would scale with players; that mode is not measured here.
 7. This is a per-server cost, about 1 % of one core. It is a smaller lever than the import fix (38 ms/s).
+
+## 7. Pin (appended 2026-12-05 03:28:07, before any 1i boot)
+
+CI, R0-DedicatedRecon, all success. Each exe is byte-equal to its artifact's `AnomalyDX8.exe`; the seven support
+files in each folder are copies of the sv1h pin's.
+
+| build | branch, commit | CI run | folder | exe sha256 |
+|---|---|---|---|---|
+| 1i-m | perf/loadgen-1i-m 96bd9bcd5 | 47497180695 | coopload/bin_sv1im | cd8a97c8f2e25cdf1e2dbbe8c4db6dd6dc0529ea9a429ae0be2bc8727fd97120 |
+| 1i-check | perf/loadgen-1i-check 426d9a821 | 47497182562 | coopload/bin_sv1ic | 4c22b49917584180c1ca7c40d98c56f2f663b98d7f483134b62c29b24ed75b70 |
+| 1i-fix | perf/loadgen-1i-fix de443d989 | 47497420412 | coopload/bin_sv1if | a8177850f351aedbdd67d1166af2c08cf1ae73610c52bccb2257caf26acb665f |
+
+Harness at commit 58d78dc82: `sv1i_read.py` 66693106d2c2440d9aa67e3e399a7c6b29b559379ca40837efe79c2e89a7e10e
+(selftest 26/26), `zz_eperf_spawn1i.script` 68742ad6c9c612ee9d934d7bdb766ad5586484f47551e9a8f5231ca38e8e0e4e,
+`coop_load.sh` 1437856b6fed72f9da5938394f64eaf509fd611d2b7d2fd2b732c926655092a9.
+
+CodeRabbit:
+- 1i-m: one minor finding. The 1-in-61 sampler keeps its count across calls, so if the entity count sat at an exact
+  multiple of 61 it would time the same entities on every pass. Not changed (the count moves all the time; sv1g saw
+  2,734 and 4,068). **Added limit 8:** the laps are a systematic 1-in-61 sample, not a random one; the same holds for
+  the sv1g and sv1h import laps.
+- 1i-fix: one question (can an actor fail the creature test); answered in section 2 and counted by the check arm.
+- 1i-check: the review limit was reached at 03:13; it is retried at about 04:03 and the result is appended here as
+  section 8 before the check boots. If it finds a real defect the check build is rebuilt and re-pinned first.
+
+One wording fix to section 4: "the fix branch is left unbuilt-on" should read "the fix build is never booted".
