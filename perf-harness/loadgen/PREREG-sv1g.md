@@ -85,3 +85,14 @@ The lookup and the read are reported without a line.
 `sv1g_read.py`, selftest `python3 -I sv1g_read.py selftest`: 14 of 14 (each verdict branch, CRLF and LF, each
 calibration and trust failure). Realcheck on 1f's real bytes: rc 3, because those lines have no 1g slots.
 The pin (exe, reader, coop_load.sh hashes; Security's review) is appended as section 8 before the run.
+
+## 8. Pin (appended 2026-12-05 00:29:01, from `date`; before any boot)
+- CI run 47482032049 (R0-DedicatedRecon on perf/loadgen-1g, head 1c35d08b3f5fa477af0992841d2dc1602fa9d9e0): success.
+- `coopload/bin_sv1g/OurDedicatedDX8.exe` sha256 18da3eba200ecd0bf265198b0fb6b74d28ad709417c7a01756d1435901cb77ee
+  (byte-equal to the artifact's `r0_DX8_dedicated_bin/_build/_game/bin_dbg/AnomalyDX8.exe`); pdb 2f72b653. Seven
+  support files copied from bin_sv1f. Folder list: `coopload/bin_sv1g.sha256`.
+- `strings` finds i_lookup, i_cast, i_read1, imp_samp_sz1 and udp_ps_a in the exe.
+- Reader `sv1g_read.py` a2342792bedfd4efa9ba29803ded72861c8a89ae44deeaf2272596c8f2cc14ac.
+- `coop_load.sh` 24790e47fd0c37caa59be8b8036b4cde96a625b4d9f36b8d72cfd07aa99ef32e (whitelist gains bin_sv1g; nothing else).
+- `coop_set.sh` 19f53bea and `coop_series.sh` 5a233b0b: unchanged.
+- Sections 0 to 7 are unchanged from commit ccc0db91c.
