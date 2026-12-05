@@ -203,3 +203,22 @@ server.
    - `zz_eperf_luaprof.script` and `luaprof_desk_stub.lua`;
    - this file.
 5. Then the set, under the gates.
+
+## 7. Pin (appended 2026-12-04 23:10 EST, before any boot; nothing above changed)
+- Engine: `perf/loadgen-1f` at 5663bfc03bbd348c3fbf07de7003713250228a69, pushed to `mp`. CodeRabbit on 5663bfc03
+  (base 6951226cd) ran 2026-12-04 22:47: no new findings. So item 6.1 is done.
+- CI: R0-DedicatedRecon run 47475111505, success. Artifact `r0_DX8_dedicated_bin`, unpacked in
+  `coopload/dl_47475111505/`.
+- Exe: `coopload/bin_sv1f/OurDedicatedDX8.exe`, sha256
+  `b4890ccaf2944d4fde3805e10e4d8809738eeaceeeff0f17a86ad65aa462e826`. `strings` finds `w_fresh`, `n_lockwait`,
+  `p_act_b`, `bw_ubi`, `facelog_ps_a` and `k_wx`, once each. The folder list is `coopload/bin_sv1f.sha256`. The seven
+  support files are byte-equal to `bin_sv1d`'s.
+- Harness files, by sha256:
+  - `coop_load.sh` 395ce3a9fc3da81a0718015c96e219267c2e683af1d79252560c004b2f13d7db (950e9efe7: whitelist plus
+    `cp --remove-destination`)
+  - `zz_eperf_luaprof.script` c06f8d1fd4ea60740ede5d57335b5cb0f7548da7cb5a3457b8502d354e6ce751
+  - `luaprof_desk_stub.lua` 544f1637f9aaaa6171ffe9783b7142a8e8ab3447ad8db18791e14a6fb7a778f1
+  - `sv1f_read.py` b43a8fb2b769868d93b62a3fec394877864dfbf35f1aa059fede8350a8f2537f (selftest 29 of 29, re-run
+    2026-12-04)
+  - `coop_set.sh` 19f53bea, `coop_series.sh` 5a233b0b: unchanged since 1e.
+- This file's own hash is taken from the commit that adds this section.
