@@ -3,6 +3,7 @@
 #include "xrServer_Objects.h"
 #include "xrServer_Objects_ALife_Monsters.h"    // MP fork (§14 step 7 P4 D2): CSE_ALifeCreatureActor
 #include "../xrNetServer/xr_enet_transport.h"   // MP fork (§14 step 7 P4 D2): xr_enet::enabled()
+#include "../xrCore/coop_svprof.h"               // perf/loadgen step 1g: sampled import timers (measure only)
 
 int g_Dump_Update_Read = 0;
 
@@ -16,6 +17,12 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 #endif // #ifndef MASTER_GOLD
 
 	R_ASSERT(CL->flags.bLocal);
+	// step 1g (measure only): counts for every object, and lap timing for 1 object in 61 (a clock pair around each of
+	// 246 thousand objects a second would cost as much as the work). Game thread only. Nothing below changes what the
+	// loop does: the co-op body check is the same expression, split at its first && so a lap can sit between.
+	const bool coop_prof = coop_svprof_on() && coop_svprof_on_game_thread();
+	static u32 s_coop_imp_n = 0;
+	u32 coop_objs = 0, coop_sz1 = 0, coop_samp_n = 0, coop_samp_sz1 = 0, coop_body = 0, coop_noent = 0;
 	// while has information
 	while (!P.r_eof())
 	{
@@ -26,7 +33,28 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 		P.r_u16(ID);
 		P.r_u8(size);
 		u32 _pos = P.r_tell();
+		bool coop_samp = false;
+		if (coop_prof)
+		{
+			++coop_objs;
+			coop_samp = (++s_coop_imp_n % 61) == 0;
+			if (size <= 1)
+			{
+				++coop_sz1;
+			}
+			if (coop_samp)
+			{
+				++coop_samp_n;
+				if (size <= 1)
+				{
+					++coop_samp_sz1;
+				}
+			}
+		}
+		coop_svprof_lap coop_lap(coop_samp);
+		coop_lap.mark(csp_i_cal);
 		CSE_Abstract* E = ID_to_entity(ID);
+		coop_lap.mark(csp_i_lookup);
 
 		// MP fork (§14 step 7 P4 D2, run 4): THIS is where a reserved body rots. The dedicated
 		// server's own loopback client exports every online object it simulates and the server
@@ -48,11 +76,15 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 		// owner walked to. The player's M_CL_UPDATE is the co-op authority for their own body
 		// (§15) — the server's own copy of it must not compete. Same principle as keeping player
 		// actors out of the outgoing update stream, applied to the incoming writeback.
-		const bool coop_player_body = E && xr_enet::enabled()
+		const bool coop_en = E && xr_enet::enabled();
+		coop_lap.mark(csp_i_en);
+		const bool coop_player_body = coop_en
 			&& (E->m_coop_orphaned
 				|| (smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner && E->owner != GetServerClient()));
+		coop_lap.mark(csp_i_cast);
 		if (coop_player_body)
 		{
+			++coop_body;
 			E->net_Ready = TRUE;   // still "seen"; only the state write is refused
 			static u32 s_skipped = 0;
 			if ((++s_skipped % 600) == 1)
@@ -86,9 +118,23 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 							size
 				);
 			}
+			coop_lap.mark(size <= 1 ? csp_i_read1 : csp_i_read);
 		}
 		else
+		{
+			++coop_noent;
 			P.r_advance(size);
+		}
+	}
+	if (coop_prof)
+	{
+		coop_svprof_count(cspc_imp_objs, coop_objs);
+		coop_svprof_count(cspc_imp_sz1, coop_sz1);
+		coop_svprof_count(cspc_imp_samp, coop_samp_n);
+		coop_svprof_count(cspc_imp_samp_sz1, coop_samp_sz1);
+		coop_svprof_count(cspc_imp_body, coop_body);
+		coop_svprof_count(cspc_imp_noent, coop_noent);
+		coop_svprof_count(cspc_imp_calls, 1);
 	}
 #ifndef MASTER_GOLD
 	if (g_Dump_Update_Read) Msg("-------------------- ");

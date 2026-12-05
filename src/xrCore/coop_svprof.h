@@ -77,6 +77,13 @@ enum ECoopSvProfSlot
 	csp_p_srch_b,
 	csp_bw_b,           // CObjectHandler::best_weapon past its alive check, in the base chain (state_mgr)
 	csp_bw_o,           //   the same, anywhere else in a stalker update
+	// step 1g: the loopback import (xrServer::Process_update), timed on 1 object in 61 only; consecutive laps. Measure only.
+	csp_i_cal,          // an empty lap: the cost of the lap clock itself (subtract from each lap below)
+	csp_i_lookup,       // ID_to_entity
+	csp_i_en,           // E && xr_enet::enabled() (a strstr on Core.Params)
+	csp_i_cast,         // the rest of the co-op body check (m_coop_orphaned, smart_cast to the actor class, owner)
+	csp_i_read,         // net_Ready + UPDATE_Read + the size check, chunk larger than 1 byte
+	csp_i_read1,        // the same, chunk of 0 or 1 byte
 	csp_count
 };
 
@@ -116,6 +123,14 @@ enum ECoopSvProfCount
 	cspc_p_sev_b,
 	cspc_bw_calls,       // best_weapon calls past the alive check (any stalker context)
 	cspc_bw_ubi,         // CAI_Stalker::update_best_item_info entries from those calls: must equal bw_calls (calibration)
+	// step 1g
+	cspc_imp_objs,       // objects read by Process_update (game thread): compare with exp_objs (calibration)
+	cspc_imp_sz1,        // of which the chunk is 0 or 1 byte
+	cspc_imp_samp,       // of which timed (1 in 61): must equal the i_cal / i_lookup / i_en / i_cast call counts
+	cspc_imp_samp_sz1,   // timed objects with a chunk of 0 or 1 byte
+	cspc_imp_body,       // objects refused by the co-op body check
+	cspc_imp_noent,      // objects with no server entity
+	cspc_imp_calls,      // Process_update calls
 	cspc_count
 };
 enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4, COOP_CTX_WXFORM = 8, COOP_CTX_BW = 16 };

@@ -25,14 +25,16 @@ static const char* s_names[csp_count] = {
 	"m_process", "m_visual", "m_sound", "m_hit", "m_misc", "m_visobj", "m_sndhitobj", "m_enemies", "m_item", "m_danger",
 	"m_find", "b_lua", "t_brain", "t_move", "t_eval", "t_eval_rep", "t_lua_act", "a_alloc", "n_clsend", "n_report",
 	"w_xform", "w_calc", "w_fresh", "k_calc", "n_export", "n_send", "n_lockwait", "n_import",
-	"p_act_t", "p_act_b", "p_srch_t", "p_srch_b", "bw_b", "bw_o"};
+	"p_act_t", "p_act_b", "p_srch_t", "p_srch_b", "bw_b", "bw_o",
+	"i_cal", "i_lookup", "i_en", "i_cast", "i_read", "i_read1"};
 static_assert(sizeof(s_names) / sizeof(s_names[0]) == csp_count, "one name per slot");
 static const int s_line2_first = csp_m_process; // slots from here on go on the second line
 
 static const char* s_cnames[cspc_count] = {"find_calls", "find_len", "evals", "eval_rep", "thinks", "allocs",
 	"w_calcs", "k_wx", "w_fresh", "exp_objs", "exp_parented", "exp_bytes", "facelog",
 	"p_upd_t", "p_upd_b", "p_pass_t", "p_pass_b", "p_search_t", "p_search_b", "p_aev_t", "p_aev_b", "p_sev_t", "p_sev_b",
-	"bw_calls", "bw_ubi"};
+	"bw_calls", "bw_ubi",
+	"imp_objs", "imp_sz1", "imp_samp", "imp_samp_sz1", "imp_body", "imp_noent", "imp_calls"};
 static_assert(sizeof(s_cnames) / sizeof(s_cnames[0]) == cspc_count, "one name per counter");
 
 // step 1f: the cost of one strstr(Core.Params, "-xrnet_facelog"), in picoseconds, measured three times on the game
@@ -49,6 +51,21 @@ static void coop_facelog_bench()
 			sink = sink + uintptr_t(strstr(Core.Params, "-xrnet_facelog"));
 		const u64 dt = CPU::QPC() - t0;
 		s_facelog_ps[b] = u64(double(dt) * 1e12 / double(CPU::qpc_freq) / 20000.0);
+	}
+	(void)sink;
+}
+// step 1g: the same bench for the strstr inside xr_enet::enabled(), which the loopback import runs per object.
+static u64 s_udp_ps[3] = {0, 0, 0};
+static void coop_udp_bench()
+{
+	volatile uintptr_t sink = 0;
+	for (int b = 0; b < 3; ++b)
+	{
+		const u64 t0 = CPU::QPC();
+		for (int i = 0; i < 20000; ++i)
+			sink = sink + uintptr_t(strstr(Core.Params, "-xrnet_udp"));
+		const u64 dt = CPU::QPC() - t0;
+		s_udp_ps[b] = u64(double(dt) * 1e12 / double(CPU::qpc_freq) / 20000.0);
 	}
 	(void)sink;
 }
@@ -304,7 +321,10 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 			l2 += tmp;
 		}
 		if (!s_facelog_ps[0])
+		{
 			coop_facelog_bench();
+			coop_udp_bench();
+		}
 		l2 += " | counts";
 		for (int c = 0; c < cspc_count; ++c)
 		{
@@ -313,6 +333,9 @@ void coop_svprof_report(int clients, int entities, u32 bytes_sent)
 		}
 		xr_sprintf(tmp, " facelog_ps_a=%llu facelog_ps_b=%llu facelog_ps_c=%llu", (unsigned long long)s_facelog_ps[0],
 		           (unsigned long long)s_facelog_ps[1], (unsigned long long)s_facelog_ps[2]);
+		l2 += tmp;
+		xr_sprintf(tmp, " udp_ps_a=%llu udp_ps_b=%llu udp_ps_c=%llu", (unsigned long long)s_udp_ps[0],
+		           (unsigned long long)s_udp_ps[1], (unsigned long long)s_udp_ps[2]);
 		l2 += tmp;
 		Log(l2.c_str());
 	}
