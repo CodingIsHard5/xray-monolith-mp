@@ -87,9 +87,9 @@ enum ECoopSvProfSlot
 	// step 1i: the export loop (xrServer::MakeUpdatePackets), timed on 1 entity in 61 only; consecutive laps. Measure only.
 	csp_x_cal,          // an empty lap: the cost of the lap clock itself (every timed entity)
 	csp_x_gate,         // the owner / net_Ready / phantom tests (timed entities that pass them)
-	csp_x_en,           // xr_enet::enabled() of the player-body test (a strstr on Core.Params)
-	csp_x_cast,         // the smart_cast to the actor class of the player-body test
-	csp_x_rel,          // Net_Relevant() and the second xr_enet::enabled() with cast_creature_abstract()
+	csp_x_en,           // 1i-fix: a copy of the bool read once per call (was xr_enet::enabled(), a strstr on Core.Params)
+	csp_x_cast,         // 1i-fix: cast_creature_abstract(), then the smart_cast to the actor class for creatures only
+	csp_x_rel,          // Net_Relevant() and, 1i-fix, the bool read once per call with cast_creature_abstract()
 	csp_count
 };
 

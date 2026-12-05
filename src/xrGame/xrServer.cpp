@@ -653,6 +653,9 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		}
 	};
 	coop_mk_counts coop_mk(coop_svprof_on() && coop_svprof_on_game_thread());
+	// step 1i fix A1: read once per call, not once (or twice) per entity. enabled() scans the start-up command line
+	// (Core.Params), which nothing writes while a level runs, so every entity gets the same answer.
+	const bool coop_mk_udp = xr_enet::enabled();
 	static u32 s_coop_mk_n = 0;
 
 	xrS_entities::iterator I = entities.begin();
@@ -710,9 +713,12 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		// Player bodies are already replicated by the §19 M_CL_UPDATE relay — position AND
 		// health, same net_Export format — so this stream is pure redundancy for them, and
 		// removing it leaves exactly one authority over a player's body: that player.
-		const bool coop_mk_en = xr_enet::enabled();
+		const bool coop_mk_en = coop_mk_udp;
 		coop_mk_lap.mark(csp_x_en);
-		const bool coop_mk_actor = coop_mk_en && smart_cast<CSE_ALifeCreatureActor*>(&Test);
+		// step 1i fix A2: one virtual call answers no for everything that is not a creature, so the costly failed
+		// smart_cast runs only for creatures. An actor is always a creature, so the answer is unchanged.
+		const bool coop_mk_actor = coop_mk_en && Test.cast_creature_abstract()
+			&& smart_cast<CSE_ALifeCreatureActor*>(&Test);
 		coop_mk_lap.mark(csp_x_cast);
 		if (coop_mk_actor)
 		{
@@ -732,7 +738,7 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		// CSE_ALifeCreatureAbstract::UPDATE_Write, so just let them through here rather
 		// than changing Net_Relevant() itself (which is multiply inherited by the human /
 		// monster CSE classes and would need per-class disambiguation).
-		const bool coop_mk_notrel = !Test.Net_Relevant() && !(xr_enet::enabled() && Test.cast_creature_abstract());
+		const bool coop_mk_notrel = !Test.Net_Relevant() && !(coop_mk_udp && Test.cast_creature_abstract());
 		coop_mk_lap.mark(csp_x_rel);
 		if (coop_mk_notrel)
 		{
