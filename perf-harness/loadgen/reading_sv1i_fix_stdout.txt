@@ -1,0 +1,58 @@
+== 1i-m boot1: out/coop_m1
+   start 2026-12-05 03:31:00 load 1.21 1.47 1.80 tag=m1 flags=-coop_svprof bin=bin_sv1im exe_sha256=cd8a97c8f2e25cdf1e2dbbe8c4db6dd6dc0529ea9a429ae0be2bc8727fd97120 * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=8903 * sv_binder: RATE reset queued t=10166 * sv_binder: RATE reset ran (stock sets 20) t=13211 TRACE GATE passed after 4s end 2026-12-05 03:48:35 load 1.21 0.94 1.05
+== 1i-m boot2: out/coop_m2
+   start 2026-12-05 03:48:38 load 1.11 0.93 1.05 tag=m2 flags=-coop_svprof bin=bin_sv1im exe_sha256=cd8a97c8f2e25cdf1e2dbbe8c4db6dd6dc0529ea9a429ae0be2bc8727fd97120 * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=8888 * sv_binder: RATE reset queued t=10136 * sv_binder: RATE reset ran (stock sets 20) t=13085 TRACE GATE passed after 4s end 2026-12-05 04:06:16 load 1.60 1.24 0.99
+== fix boot1: out/coop_f1
+   start 2026-12-05 04:55:14 load 0.21 1.18 1.37 tag=f1 flags=-coop_svprof bin=bin_sv1if exe_sha256=a8177850f351aedbdd67d1166af2c08cf1ae73610c52bccb2257caf26acb665f * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=8716 * sv_binder: RATE reset queued t=9974 * sv_binder: RATE reset ran (stock sets 20) t=12959 TRACE GATE passed after 2s end 2026-12-05 05:12:48 load 1.48 1.14 1.03
+== fix boot2: out/coop_f2
+   start 2026-12-05 05:12:53 load 1.36 1.12 1.02 tag=f2 flags=-coop_svprof bin=bin_sv1if exe_sha256=a8177850f351aedbdd67d1166af2c08cf1ae73610c52bccb2257caf26acb665f * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=9070 * sv_binder: RATE reset queued t=10308 * sv_binder: RATE reset ran (stock sets 20) t=13240 TRACE GATE passed after 4s end 2026-12-05 05:30:30 load 1.87 1.59 1.16
+== calibration and trust, all four timed boots
+   1i-m boot1: lines failing the timed-entity counts: 0
+      n0a: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.870  ok
+      n0b: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.874  ok
+      n1: 61 x timed/walked 1.0000  lap clock 57 ns  pair/sv_make 0.909  ok
+      n2: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.922  ok
+      n4: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.927  ok
+      n8: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.867  ok
+   1i-m boot2: lines failing the timed-entity counts: 0
+      n0a: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.888  ok
+      n0b: 61 x timed/walked 1.0000  lap clock 58 ns  pair/sv_make 0.899  ok
+      n1: 61 x timed/walked 1.0000  lap clock 57 ns  pair/sv_make 0.918  ok
+      n2: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.931  ok
+      n4: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.930  ok
+      n8: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.862  ok
+   fix boot1: lines failing the timed-entity counts: 0
+      n0a: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.424  ok
+      n0b: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.380  ok
+      n1: 61 x timed/walked 1.0000  lap clock 57 ns  pair/sv_make 0.577  ok
+      n2: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.755  ok
+      n4: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.751  ok
+      n8: 61 x timed/walked 1.0000  lap clock 61 ns  pair/sv_make 0.247  ok
+   fix boot2: lines failing the timed-entity counts: 0
+      n0a: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.426  ok
+      n0b: 61 x timed/walked 1.0000  lap clock 60 ns  pair/sv_make 0.382  ok
+      n1: 61 x timed/walked 1.0000  lap clock 57 ns  pair/sv_make 0.610  ok
+      n2: 61 x timed/walked 1.0000  lap clock 57 ns  pair/sv_make 0.716  ok
+      n4: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.754  ok
+      n8: 61 x timed/walked 1.0000  lap clock 60 ns  pair/sv_make 0.315  ok
+   calibration: ok   trust: ok
+== ns per reaching entity, zero clients: 1i-m boot1 / boot2 mean | fix boot1 / boot2 mean | gain
+   sv_make          158.55 /   161.48    160.01 |    20.39 /    20.32     20.36 |   139.66
+   gate lap           1.39 /     3.88      2.63 |     2.63 /     3.10      2.87 |    -0.23
+   enabled lap        7.41 /     8.69      8.05 |     0.77 /     0.78      0.77 |     7.28
+   cast lap         130.79 /   135.62    133.20 |     7.43 /     7.44      7.43 |   125.77
+   relevance lap     14.84 /    16.16     15.50 |     7.91 /     8.24      8.08 |     7.43
+   reaching/s  82300 / 81898 | 82131 / 81979
+   sv_make ms/s  13.049 / 13.225 | 1.675 / 1.666
+== ns per reaching entity, n8: 1i-m boot1 / boot2 mean | fix boot1 / boot2 mean | gain
+   sv_make          185.17 /   191.73    188.45 |    32.15 /    33.27     32.71 |   155.74
+   gate lap           6.25 /     8.80      7.53 |     6.53 /     7.94      7.23 |     0.29
+   enabled lap        9.38 /     9.65      9.52 |     0.57 /     1.70      1.13 |     8.38
+   cast lap         151.16 /   155.61    153.39 |     7.38 /     8.79      8.09 |   145.30
+   relevance lap     22.62 /    22.89     22.76 |    14.37 /    14.92     14.65 |     8.11
+   reaching/s  89451 / 89507 | 89540 / 89621
+   sv_make ms/s  16.564 / 17.161 | 2.879 / 2.981
+== decision (zero clients; lines 80 and 20 ns per reaching entity)
+   GAIN total  139.66 ns/entity  (160.01 -> 20.36)  GAIN CONFIRMED, for the Overseer
+      in ms/s: 11.46 at the fix boots' own 82055 entities/s; 11.49 and 11.44 at the two 1i-m world sizes
+   GAIN A1 (enabled lap)    7.28   GAIN A2 (cast lap)  125.77   GAIN rel (relevance lap)    7.43 ns/entity   laps sum / total gain 1.006

@@ -1,0 +1,381 @@
+== 1i-m boot1: out/coop_m1
+   start 2026-12-05 03:31:00 load 1.21 1.47 1.80 tag=m1 flags=-coop_svprof bin=bin_sv1im exe_sha256=cd8a97c8f2e25cdf1e2dbbe8c4db6dd6dc0529ea9a429ae0be2bc8727fd97120 * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=8903 * sv_binder: RATE reset queued t=10166 * sv_binder: RATE reset ran (stock sets 20) t=13211 TRACE GATE passed after 4s end 2026-12-05 03:48:35 load 1.21 0.94 1.05
+== 1i-m boot2: out/coop_m2
+   start 2026-12-05 03:48:38 load 1.11 0.93 1.05 tag=m2 flags=-coop_svprof bin=bin_sv1im exe_sha256=cd8a97c8f2e25cdf1e2dbbe8c4db6dd6dc0529ea9a429ae0be2bc8727fd97120 * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=8888 * sv_binder: RATE reset queued t=10136 * sv_binder: RATE reset ran (stock sets 20) t=13085 TRACE GATE passed after 4s end 2026-12-05 04:06:16 load 1.60 1.24 0.99
+== check boot1: out/coop_k5
+   start 2026-12-05 05:32:12 load 2.24 1.73 1.25 tag=k5 flags=-coop_svprof -eperf_spawn1i bin=bin_sv1ic exe_sha256=4c22b49917584180c1ca7c40d98c56f2f663b98d7f483134b62c29b24ed75b70 * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=8889 * sv_binder: RATE reset queued t=10134 * sv_binder: RATE reset ran (stock sets 20) t=13144 TRACE GATE passed after 4s end 2026-12-05 05:49:48 load 1.57 1.38 1.18
+== check boot2: out/coop_k6
+   start 2026-12-05 05:49:53 load 1.44 1.36 1.17 tag=k6 flags=-coop_svprof -eperf_spawn1i bin=bin_sv1ic exe_sha256=4c22b49917584180c1ca7c40d98c56f2f663b98d7f483134b62c29b24ed75b70 * sv_binder: RATE reinit (stock sets 65534) actor id 0 t=8911 * sv_binder: RATE reset queued t=10178 * sv_binder: RATE reset ran (stock sets 20) t=13257 TRACE GATE passed after 4s end 2026-12-05 06:07:30 load 1.81 1.58 1.27
+== check arm (old against new, every object)
+   check boot1: import packets 155648, export calls 30720, spawner made 15 missed 4
+      import: objects compared 265394530  old decision yes 240917  classes 74  differences: enabled 0  cast 0  whole decision 0  table overflow 0
+      export: objects compared 88561389  old decision yes 111280  classes 74  differences: enabled 0  cast 0  whole decision 0  table overflow 0
+      import class [AMMO_S  ] n    56215317  creature           0  actor         0  differences 0  other
+      import class [II_FOOD ] n    56097219  creature           0  actor         0  differences 0  other
+      import class [II_ATTCH] n    38544987  creature           0  actor         0  differences 0  other
+      import class [SMRT_C_S] n    15465576  creature           0  actor         0  differences 0  other
+      import class [P_DSTRBL] n    14054085  creature           0  actor         0  differences 0  other
+      import class [ZS_MBALD] n    10862750  creature           0  actor         0  differences 0  other
+      import class [AMMO    ] n     7859086  creature           0  actor         0  differences 0  other
+      import class [SPC_RS_S] n     6720158  creature           0  actor         0  differences 0  other
+      import class [O_PHYSIC] n     5119902  creature           0  actor         0  differences 0  other
+      import class [O_BRKBL ] n     4694907  creature           0  actor         0  differences 0  other
+      import class [Z_CFIRE ] n     4234622  creature           0  actor         0  differences 0  other
+      import class [WP_SILEN] n     4050464  creature           0  actor         0  differences 0  other
+      import class [ZS_RADIO] n     3314031  creature           0  actor         0  differences 0  other
+      import class [D_PDA   ] n     2846626  creature           0  actor         0  differences 0  other
+      import class [S_INVBOX] n     2669654  creature           0  actor         0  differences 0  other
+      import class [AI_STL_S] n     2537526  creature     2537526  actor         0  differences 0  creature
+      import class [II_BOLT ] n     2386297  creature           0  actor         0  differences 0  other
+      import class [WP_PM   ] n     2067963  creature           0  actor         0  differences 0  other
+      import class [SMRTTRRN] n     1933197  creature           0  actor         0  differences 0  other
+      import class [WP_KNIFE] n     1897925  creature           0  actor         0  differences 0  other
+      import class [ZS_MINCE] n     1749064  creature           0  actor         0  differences 0  other
+      import class [D_CUSTOM] n     1472896  creature           0  actor         0  differences 0  other
+      import class [ZS_GALAN] n     1288785  creature           0  actor         0  differences 0  other
+      import class [SCRPTART] n     1288784  creature           0  actor         0  differences 0  other
+      import class [ZS_BFUZZ] n     1012629  creature           0  actor         0  differences 0  other
+      import class [S_EXPLO ] n     1012627  creature           0  actor         0  differences 0  other
+      import class [SO_HLAMP] n      920570  creature           0  actor         0  differences 0  other
+      import class [O_CLMBL ] n      920570  creature           0  actor         0  differences 0  other
+      import class [II_ANTIR] n      920560  creature           0  actor         0  differences 0  other
+      import class [DET_SIMP] n      736448  creature           0  actor         0  differences 0  other
+      import class [EQ_BAKPK] n      736448  creature           0  actor         0  differences 0  other
+      import class [TORCH_S ] n      609145  creature           0  actor         0  differences 0  other
+      import class [WP_BM16 ] n      592073  creature           0  actor         0  differences 0  other
+      import class [SM_CAT_S] n      569879  creature      569879  actor         0  differences 0  creature
+      import class [LVL_CHNG] n      552342  creature           0  actor         0  differences 0  other
+      import class [G_FAKE  ] n      544446  creature           0  actor         0  differences 0  other
+      import class [WP_BINOC] n      489975  creature           0  actor         0  differences 0  other
+      import class [AI_CROW ] n      458179  creature      458179  actor         0  differences 0  creature
+      import class [WP_AK74 ] n      457452  creature           0  actor         0  differences 0  other
+      import class [D_FLALIT] n      368224  creature           0  actor         0  differences 0  other
+      import class [S_VOG25 ] n      368224  creature           0  actor         0  differences 0  other
+      import class [WP_GLAUN] n      368224  creature           0  actor         0  differences 0  other
+      import class [WP_SCOPE] n      368224  creature           0  actor         0  differences 0  other
+      import class [S_ACTOR ] n      332974  creature      332974  actor    332974  differences 0  actor
+      import class [SM_ZOMBI] n      276171  creature      276171  actor         0  differences 0  creature
+      import class [G_RGD5_S] n      269950  creature           0  actor         0  differences 0  other
+      import class [SM_DOG_S] n      239500  creature      239500  actor         0  differences 0  creature
+      import class [SM_BOARW] n      238911  creature      238911  actor         0  differences 0  creature
+      import class [WP_ASHTG] n      200463  creature           0  actor         0  differences 0  other
+      import class [S_OG7B  ] n      184112  creature           0  actor         0  differences 0  other
+      import class [WP_LR300] n      176636  creature           0  actor         0  differences 0  other
+      import class [SM_TUSHK] n      156771  creature      156771  actor         0  differences 0  creature
+      import class [SM_FLESH] n      146854  creature      146854  actor         0  differences 0  creature
+      import class [WP_SVD  ] n       99118  creature           0  actor         0  differences 0  other
+      import class [SCRPTCAR] n       92058  creature           0  actor         0  differences 0  other
+      import class [AI_TRD_S] n       92057  creature           0  actor         0  differences 0  other
+      import class [S_M209  ] n       91521  creature           0  actor         0  differences 0  other
+      import class [DET_SCIE] n       91480  creature           0  actor         0  differences 0  other
+      import class [DET_ELIT] n       91439  creature           0  actor         0  differences 0  other
+      import class [DET_ADVA] n       91398  creature           0  actor         0  differences 0  other
+      import class [S_FOOD  ] n       91358  creature           0  actor         0  differences 0  other
+      import class [G_F1_S  ] n       91275  creature           0  actor         0  differences 0  other
+      import class [E_HLMET ] n       91234  creature           0  actor         0  differences 0  other
+      import class [E_STLK  ] n       91193  creature           0  actor         0  differences 0  other
+      import class [WP_HPSA ] n       91111  creature           0  actor         0  differences 0  other
+      import class [WP_RPG7 ] n       91070  creature           0  actor         0  differences 0  other
+      import class [G_RPG7  ] n       91069  creature           0  actor         0  differences 0  other
+      import class [WP_SVU  ] n       91029  creature           0  actor         0  differences 0  other
+      import class [WP_USP45] n       90988  creature           0  actor         0  differences 0  other
+      import class [WP_VAL  ] n       90947  creature           0  actor         0  differences 0  other
+      import class [WP_GROZA] n       90783  creature           0  actor         0  differences 0  other
+      import class [WP_RG6  ] n       90742  creature           0  actor         0  differences 0  other
+      import class [SM_P_DOG] n       52257  creature       52257  actor         0  differences 0  creature
+      import class [ARTEFACT] n           1  creature           0  actor         0  differences 0  other
+      export class [AMMO_S  ] n    18758484  creature           0  actor         0  differences 0  other
+      export class [II_FOOD ] n    18718919  creature           0  actor         0  differences 0  other
+      export class [II_ATTCH] n    12861608  creature           0  actor         0  differences 0  other
+      export class [SMRT_C_S] n     5160624  creature           0  actor         0  differences 0  other
+      export class [P_DSTRBL] n     4689617  creature           0  actor         0  differences 0  other
+      export class [ZS_MBALD] n     3624748  creature           0  actor         0  differences 0  other
+      export class [AMMO    ] n     2622424  creature           0  actor         0  differences 0  other
+      export class [SPC_RS_S] n     2242411  creature           0  actor         0  differences 0  other
+      export class [O_PHYSIC] n     1708598  creature           0  actor         0  differences 0  other
+      export class [O_BRKBL ] n     1566618  creature           0  actor         0  differences 0  other
+      export class [Z_CFIRE ] n     1413028  creature           0  actor         0  differences 0  other
+      export class [WP_SILEN] n     1351548  creature           0  actor         0  differences 0  other
+      export class [ZS_RADIO] n     1105827  creature           0  actor         0  differences 0  other
+      export class [D_PDA   ] n      950360  creature           0  actor         0  differences 0  other
+      export class [S_INVBOX] n      890823  creature           0  actor         0  differences 0  other
+      export class [AI_STL_S] n      847338  creature      847338  actor         0  differences 0  creature
+      export class [II_BOLT ] n      796751  creature           0  actor         0  differences 0  other
+      export class [WP_PM   ] n      690527  creature           0  actor         0  differences 0  other
+      export class [SMRTTRRN] n      645078  creature           0  actor         0  differences 0  other
+      export class [WP_KNIFE] n      633468  creature           0  actor         0  differences 0  other
+      export class [ZS_MINCE] n      583623  creature           0  actor         0  differences 0  other
+      export class [D_CUSTOM] n      491472  creature           0  actor         0  differences 0  other
+      export class [ZS_GALAN] n      430039  creature           0  actor         0  differences 0  other
+      export class [SCRPTART] n      430038  creature           0  actor         0  differences 0  other
+      export class [ZS_BFUZZ] n      337900  creature           0  actor         0  differences 0  other
+      export class [S_EXPLO ] n      337898  creature           0  actor         0  differences 0  other
+      export class [O_CLMBL ] n      307180  creature           0  actor         0  differences 0  other
+      export class [SO_HLAMP] n      307180  creature           0  actor         0  differences 0  other
+      export class [II_ANTIR] n      307170  creature           0  actor         0  differences 0  other
+      export class [DET_SIMP] n      245736  creature           0  actor         0  differences 0  other
+      export class [EQ_BAKPK] n      245736  creature           0  actor         0  differences 0  other
+      export class [TORCH_S ] n      203433  creature           0  actor         0  differences 0  other
+      export class [WP_BM16 ] n      197623  creature           0  actor         0  differences 0  other
+      export class [SM_CAT_S] n      190190  creature      190190  actor         0  differences 0  creature
+      export class [LVL_CHNG] n      184308  creature           0  actor         0  differences 0  other
+      export class [G_FAKE  ] n      181656  creature           0  actor         0  differences 0  other
+      export class [WP_BINOC] n      163518  creature           0  actor         0  differences 0  other
+      export class [AI_CROW ] n      152874  creature      152874  actor         0  differences 0  creature
+      export class [WP_AK74 ] n      152780  creature           0  actor         0  differences 0  other
+      export class [WP_SCOPE] n      122868  creature           0  actor         0  differences 0  other
+      export class [D_FLALIT] n      122868  creature           0  actor         0  differences 0  other
+      export class [S_VOG25 ] n      122868  creature           0  actor         0  differences 0  other
+      export class [WP_GLAUN] n      122868  creature           0  actor         0  differences 0  other
+      export class [S_ACTOR ] n      111280  creature      111280  actor    111280  differences 0  actor
+      export class [SM_ZOMBI] n       92154  creature       92154  actor         0  differences 0  creature
+      export class [G_RGD5_S] n       90120  creature           0  actor         0  differences 0  other
+      export class [SM_DOG_S] n       79964  creature       79964  actor         0  differences 0  creature
+      export class [SM_BOARW] n       79736  creature       79736  actor         0  differences 0  creature
+      export class [WP_ASHTG] n       66960  creature           0  actor         0  differences 0  other
+      export class [S_OG7B  ] n       61434  creature           0  actor         0  differences 0  other
+      export class [WP_LR300] n       59065  creature           0  actor         0  differences 0  other
+      export class [SM_TUSHK] n       52362  creature       52362  actor         0  differences 0  creature
+      export class [SM_FLESH] n       49018  creature       49018  actor         0  differences 0  creature
+      export class [WP_SVD  ] n       33095  creature           0  actor         0  differences 0  other
+      export class [SCRPTCAR] n       30719  creature           0  actor         0  differences 0  other
+      export class [AI_TRD_S] n       30718  creature           0  actor         0  differences 0  other
+      export class [S_M209  ] n       30537  creature           0  actor         0  differences 0  other
+      export class [DET_SCIE] n       30523  creature           0  actor         0  differences 0  other
+      export class [DET_ELIT] n       30509  creature           0  actor         0  differences 0  other
+      export class [DET_ADVA] n       30496  creature           0  actor         0  differences 0  other
+      export class [S_FOOD  ] n       30482  creature           0  actor         0  differences 0  other
+      export class [G_F1_S  ] n       30454  creature           0  actor         0  differences 0  other
+      export class [E_HLMET ] n       30441  creature           0  actor         0  differences 0  other
+      export class [E_STLK  ] n       30427  creature           0  actor         0  differences 0  other
+      export class [WP_HPSA ] n       30400  creature           0  actor         0  differences 0  other
+      export class [G_RPG7  ] n       30386  creature           0  actor         0  differences 0  other
+      export class [WP_RPG7 ] n       30386  creature           0  actor         0  differences 0  other
+      export class [WP_SVU  ] n       30372  creature           0  actor         0  differences 0  other
+      export class [WP_USP45] n       30359  creature           0  actor         0  differences 0  other
+      export class [WP_VAL  ] n       30345  creature           0  actor         0  differences 0  other
+      export class [WP_GROZA] n       30290  creature           0  actor         0  differences 0  other
+      export class [WP_RG6  ] n       30277  creature           0  actor         0  differences 0  other
+      export class [SM_P_DOG] n       17454  creature       17454  actor         0  differences 0  creature
+      export class [ARTEFACT] n           1  creature           0  actor         0  differences 0  other
+      check boot1: PASS
+   check boot2: import packets 155648, export calls 30720, spawner made 15 missed 4
+      import: objects compared 265225980  old decision yes 240592  classes 74  differences: enabled 0  cast 0  whole decision 0  table overflow 0
+      export: objects compared 88499119  old decision yes 111166  classes 74  differences: enabled 0  cast 0  whole decision 0  table overflow 0
+      import class [II_FOOD ] n    56105050  creature           0  actor         0  differences 0  other
+      import class [AMMO_S  ] n    55684644  creature           0  actor         0  differences 0  other
+      import class [II_ATTCH] n    38551220  creature           0  actor         0  differences 0  other
+      import class [SMRT_C_S] n    15466584  creature           0  actor         0  differences 0  other
+      import class [P_DSTRBL] n    14055098  creature           0  actor         0  differences 0  other
+      import class [ZS_MBALD] n    10587272  creature           0  actor         0  differences 0  other
+      import class [AMMO    ] n     7825270  creature           0  actor         0  differences 0  other
+      import class [SPC_RS_S] n     6720596  creature           0  actor         0  differences 0  other
+      import class [O_PHYSIC] n     5119898  creature           0  actor         0  differences 0  other
+      import class [O_BRKBL ] n     4695213  creature           0  actor         0  differences 0  other
+      import class [Z_CFIRE ] n     4234898  creature           0  actor         0  differences 0  other
+      import class [WP_SILEN] n     4050728  creature           0  actor         0  differences 0  other
+      import class [ZS_RADIO] n     3590433  creature           0  actor         0  differences 0  other
+      import class [D_PDA   ] n     2837558  creature           0  actor         0  differences 0  other
+      import class [S_INVBOX] n     2669828  creature           0  actor         0  differences 0  other
+      import class [AI_STL_S] n     2545411  creature     2545411  actor         0  differences 0  creature
+      import class [II_BOLT ] n     2377199  creature           0  actor         0  differences 0  other
+      import class [WP_PM   ] n     2071521  creature           0  actor         0  differences 0  other
+      import class [ZS_GALAN] n     2025365  creature           0  actor         0  differences 0  other
+      import class [SMRTTRRN] n     1933323  creature           0  actor         0  differences 0  other
+      import class [WP_KNIFE] n     1897708  creature           0  actor         0  differences 0  other
+      import class [D_CUSTOM] n     1472992  creature           0  actor         0  differences 0  other
+      import class [ZS_MINCE] n     1288868  creature           0  actor         0  differences 0  other
+      import class [SCRPTART] n     1288868  creature           0  actor         0  differences 0  other
+      import class [S_EXPLO ] n     1104755  creature           0  actor         0  differences 0  other
+      import class [ZS_BFUZZ] n     1012695  creature           0  actor         0  differences 0  other
+      import class [SO_HLAMP] n      920630  creature           0  actor         0  differences 0  other
+      import class [O_CLMBL ] n      920630  creature           0  actor         0  differences 0  other
+      import class [II_ANTIR] n      920620  creature           0  actor         0  differences 0  other
+      import class [DET_SIMP] n      736496  creature           0  actor         0  differences 0  other
+      import class [EQ_BAKPK] n      736496  creature           0  actor         0  differences 0  other
+      import class [TORCH_S ] n      608844  creature           0  actor         0  differences 0  other
+      import class [SM_CAT_S] n      569757  creature      569757  actor         0  differences 0  creature
+      import class [LVL_CHNG] n      552378  creature           0  actor         0  differences 0  other
+      import class [G_FAKE  ] n      544506  creature           0  actor         0  differences 0  other
+      import class [WP_BM16 ] n      543427  creature           0  actor         0  differences 0  other
+      import class [WP_BINOC] n      489916  creature           0  actor         0  differences 0  other
+      import class [AI_CROW ] n      457683  creature      457683  actor         0  differences 0  creature
+      import class [WP_AK74 ] n      456037  creature           0  actor         0  differences 0  other
+      import class [D_FLALIT] n      368248  creature           0  actor         0  differences 0  other
+      import class [S_VOG25 ] n      368248  creature           0  actor         0  differences 0  other
+      import class [WP_GLAUN] n      368248  creature           0  actor         0  differences 0  other
+      import class [WP_SCOPE] n      368248  creature           0  actor         0  differences 0  other
+      import class [S_ACTOR ] n      332655  creature      332655  actor    332655  differences 0  actor
+      import class [SM_ZOMBI] n      276189  creature      276189  actor         0  differences 0  creature
+      import class [G_RGD5_S] n      269590  creature           0  actor         0  differences 0  other
+      import class [SM_DOG_S] n      239360  creature      239360  actor         0  differences 0  creature
+      import class [SM_BOARW] n      238847  creature      238847  actor         0  differences 0  creature
+      import class [WP_ASHTG] n      202488  creature           0  actor         0  differences 0  other
+      import class [S_OG7B  ] n      184124  creature           0  actor         0  differences 0  other
+      import class [WP_LR300] n      168759  creature           0  actor         0  differences 0  other
+      import class [WP_SVD  ] n      158197  creature           0  actor         0  differences 0  other
+      import class [SM_TUSHK] n      156411  creature      156411  actor         0  differences 0  creature
+      import class [SM_FLESH] n      146784  creature      146784  actor         0  differences 0  creature
+      import class [S_M209  ] n      105489  creature           0  actor         0  differences 0  other
+      import class [SCRPTCAR] n       92064  creature           0  actor         0  differences 0  other
+      import class [AI_TRD_S] n       92063  creature           0  actor         0  differences 0  other
+      import class [DET_SCIE] n       91488  creature           0  actor         0  differences 0  other
+      import class [DET_ELIT] n       91447  creature           0  actor         0  differences 0  other
+      import class [DET_ADVA] n       91406  creature           0  actor         0  differences 0  other
+      import class [S_FOOD  ] n       91366  creature           0  actor         0  differences 0  other
+      import class [G_F1_S  ] n       91325  creature           0  actor         0  differences 0  other
+      import class [E_HLMET ] n       91284  creature           0  actor         0  differences 0  other
+      import class [E_STLK  ] n       91243  creature           0  actor         0  differences 0  other
+      import class [WP_HPSA ] n       91120  creature           0  actor         0  differences 0  other
+      import class [WP_RPG7 ] n       91079  creature           0  actor         0  differences 0  other
+      import class [G_RPG7  ] n       91078  creature           0  actor         0  differences 0  other
+      import class [WP_SVU  ] n       91038  creature           0  actor         0  differences 0  other
+      import class [WP_USP45] n       90998  creature           0  actor         0  differences 0  other
+      import class [WP_VAL  ] n       90957  creature           0  actor         0  differences 0  other
+      import class [WP_GROZA] n       90834  creature           0  actor         0  differences 0  other
+      import class [WP_RG6  ] n       90752  creature           0  actor         0  differences 0  other
+      import class [SM_P_DOG] n       52137  creature       52137  actor         0  differences 0  creature
+      import class [ARTEFACT] n           1  creature           0  actor         0  differences 0  other
+      export class [II_FOOD ] n    18720315  creature           0  actor         0  differences 0  other
+      export class [AMMO_S  ] n    18580118  creature           0  actor         0  differences 0  other
+      export class [II_ATTCH] n    12862906  creature           0  actor         0  differences 0  other
+      export class [SMRT_C_S] n     5160624  creature           0  actor         0  differences 0  other
+      export class [P_DSTRBL] n     4689641  creature           0  actor         0  differences 0  other
+      export class [ZS_MBALD] n     3532597  creature           0  actor         0  differences 0  other
+      export class [AMMO    ] n     2610945  creature           0  actor         0  differences 0  other
+      export class [SPC_RS_S] n     2242411  creature           0  actor         0  differences 0  other
+      export class [O_PHYSIC] n     1708485  creature           0  actor         0  differences 0  other
+      export class [O_BRKBL ] n     1566618  creature           0  actor         0  differences 0  other
+      export class [Z_CFIRE ] n     1413028  creature           0  actor         0  differences 0  other
+      export class [WP_SILEN] n     1351548  creature           0  actor         0  differences 0  other
+      export class [ZS_RADIO] n     1197978  creature           0  actor         0  differences 0  other
+      export class [D_PDA   ] n      947233  creature           0  actor         0  differences 0  other
+      export class [S_INVBOX] n      890823  creature           0  actor         0  differences 0  other
+      export class [AI_STL_S] n      849860  creature      849860  actor         0  differences 0  creature
+      export class [II_BOLT ] n      793620  creature           0  actor         0  differences 0  other
+      export class [WP_PM   ] n      691647  creature           0  actor         0  differences 0  other
+      export class [ZS_GALAN] n      675775  creature           0  actor         0  differences 0  other
+      export class [SMRTTRRN] n      645078  creature           0  actor         0  differences 0  other
+      export class [WP_KNIFE] n      633354  creature           0  actor         0  differences 0  other
+      export class [D_CUSTOM] n      491472  creature           0  actor         0  differences 0  other
+      export class [ZS_MINCE] n      430038  creature           0  actor         0  differences 0  other
+      export class [SCRPTART] n      430038  creature           0  actor         0  differences 0  other
+      export class [S_EXPLO ] n      368615  creature           0  actor         0  differences 0  other
+      export class [ZS_BFUZZ] n      337900  creature           0  actor         0  differences 0  other
+      export class [O_CLMBL ] n      307180  creature           0  actor         0  differences 0  other
+      export class [SO_HLAMP] n      307180  creature           0  actor         0  differences 0  other
+      export class [II_ANTIR] n      307170  creature           0  actor         0  differences 0  other
+      export class [EQ_BAKPK] n      245736  creature           0  actor         0  differences 0  other
+      export class [DET_SIMP] n      245736  creature           0  actor         0  differences 0  other
+      export class [TORCH_S ] n      203319  creature           0  actor         0  differences 0  other
+      export class [SM_CAT_S] n      190136  creature      190136  actor         0  differences 0  creature
+      export class [LVL_CHNG] n      184308  creature           0  actor         0  differences 0  other
+      export class [G_FAKE  ] n      181662  creature           0  actor         0  differences 0  other
+      export class [WP_BM16 ] n      181380  creature           0  actor         0  differences 0  other
+      export class [WP_BINOC] n      163488  creature           0  actor         0  differences 0  other
+      export class [AI_CROW ] n      152695  creature      152695  actor         0  differences 0  creature
+      export class [WP_AK74 ] n      152289  creature           0  actor         0  differences 0  other
+      export class [WP_GLAUN] n      122868  creature           0  actor         0  differences 0  other
+      export class [WP_SCOPE] n      122868  creature           0  actor         0  differences 0  other
+      export class [D_FLALIT] n      122868  creature           0  actor         0  differences 0  other
+      export class [S_VOG25 ] n      122868  creature           0  actor         0  differences 0  other
+      export class [S_ACTOR ] n      111166  creature      111166  actor    111166  differences 0  actor
+      export class [SM_ZOMBI] n       92154  creature       92154  actor         0  differences 0  creature
+      export class [G_RGD5_S] n       89988  creature           0  actor         0  differences 0  other
+      export class [SM_DOG_S] n       79912  creature       79912  actor         0  differences 0  creature
+      export class [SM_BOARW] n       79709  creature       79709  actor         0  differences 0  creature
+      export class [WP_ASHTG] n       67626  creature           0  actor         0  differences 0  other
+      export class [S_OG7B  ] n       61434  creature           0  actor         0  differences 0  other
+      export class [WP_LR300] n       56399  creature           0  actor         0  differences 0  other
+      export class [WP_SVD  ] n       52814  creature           0  actor         0  differences 0  other
+      export class [SM_TUSHK] n       52239  creature       52239  actor         0  differences 0  creature
+      export class [SM_FLESH] n       48991  creature       48991  actor         0  differences 0  creature
+      export class [S_M209  ] n       35217  creature           0  actor         0  differences 0  other
+      export class [SCRPTCAR] n       30719  creature           0  actor         0  differences 0  other
+      export class [AI_TRD_S] n       30718  creature           0  actor         0  differences 0  other
+      export class [DET_SCIE] n       30523  creature           0  actor         0  differences 0  other
+      export class [DET_ELIT] n       30509  creature           0  actor         0  differences 0  other
+      export class [DET_ADVA] n       30495  creature           0  actor         0  differences 0  other
+      export class [S_FOOD  ] n       30482  creature           0  actor         0  differences 0  other
+      export class [G_F1_S  ] n       30468  creature           0  actor         0  differences 0  other
+      export class [E_HLMET ] n       30454  creature           0  actor         0  differences 0  other
+      export class [E_STLK  ] n       30441  creature           0  actor         0  differences 0  other
+      export class [WP_HPSA ] n       30400  creature           0  actor         0  differences 0  other
+      export class [WP_RPG7 ] n       30386  creature           0  actor         0  differences 0  other
+      export class [G_RPG7  ] n       30386  creature           0  actor         0  differences 0  other
+      export class [WP_SVU  ] n       30372  creature           0  actor         0  differences 0  other
+      export class [WP_USP45] n       30359  creature           0  actor         0  differences 0  other
+      export class [WP_VAL  ] n       30345  creature           0  actor         0  differences 0  other
+      export class [WP_GROZA] n       30304  creature           0  actor         0  differences 0  other
+      export class [WP_RG6  ] n       30277  creature           0  actor         0  differences 0  other
+      export class [SM_P_DOG] n       17413  creature       17413  actor         0  differences 0  creature
+      export class [ARTEFACT] n           1  creature           0  actor         0  differences 0  other
+      check boot2: PASS
+   check arm: PASS in both boots, import and export
+== coverage of the classes sv1h never saw (reported, not a gate)
+   [SM_BLOOD] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_BURER] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_CHIMS] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_CONTR] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_IZLOM] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_POLTR] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_GIANT] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_SNORK] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_DOG_P] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [SM_RAT  ] boot1: not spawned: no line, import n 0, export n 0 | boot2: not spawned: no line, import n 0, export n 0  not covered
+   [S_M209  ] boot1: spawned ammo_m209 (listed), import n 91521, export n 30537 | boot2: spawned ammo_m209 (listed), import n 105489, export n 35217  COVERED
+   [DET_SCIE] boot1: spawned detector_scientific (listed), import n 91480, export n 30523 | boot2: spawned detector_scientific (listed), import n 91488, export n 30523  COVERED
+   [DET_ELIT] boot1: spawned detector_elite (listed), import n 91439, export n 30509 | boot2: spawned detector_elite (listed), import n 91447, export n 30509  COVERED
+   [DET_ADVA] boot1: spawned detector_advanced (listed), import n 91398, export n 30496 | boot2: spawned detector_advanced (listed), import n 91406, export n 30495  COVERED
+   [S_FOOD  ] boot1: spawned booster_script (found), import n 91358, export n 30482 | boot2: spawned booster_script (found), import n 91366, export n 30482  COVERED
+   [G_F1_S  ] boot1: spawned grenade_gd-05 (listed), import n 91275, export n 30454 | boot2: spawned grenade_gd-05 (listed), import n 91325, export n 30468  COVERED
+   [E_HLMET ] boot1: spawned helm_respirator (listed), import n 91234, export n 30441 | boot2: spawned helm_respirator (listed), import n 91284, export n 30454  COVERED
+   [E_STLK  ] boot1: spawned army_nosorog_outfit (found), import n 91193, export n 30427 | boot2: spawned army_nosorog_outfit (found), import n 91243, export n 30441  COVERED
+   [S_PDA   ] boot1: not spawned: no_section, import n 0, export n 0 | boot2: not spawned: no_section, import n 0, export n 0  not covered
+   [WP_HPSA ] boot1: spawned wpn_fn57 (found), import n 91111, export n 30400 | boot2: spawned wpn_fn57 (found), import n 91120, export n 30400  COVERED
+   [WP_RPG7 ] boot1: spawned wpn_rpg7 (listed), import n 91070, export n 30386 | boot2: spawned wpn_rpg7 (listed), import n 91079, export n 30386  COVERED
+   [WP_SVU  ] boot1: spawned wpn_svu (listed), import n 91029, export n 30372 | boot2: spawned wpn_svu (listed), import n 91038, export n 30372  COVERED
+   [WP_USP45] boot1: spawned wpn_fnp45 (found), import n 90988, export n 30359 | boot2: spawned wpn_fnp45 (found), import n 90998, export n 30359  COVERED
+   [WP_VAL  ] boot1: spawned wpn_val (listed), import n 90947, export n 30345 | boot2: spawned wpn_val (listed), import n 90957, export n 30345  COVERED
+   [WP_VINT ] boot1: not spawned: no_section, import n 0, export n 0 | boot2: not spawned: no_section, import n 0, export n 0  not covered
+   [WP_WALTH] boot1: not spawned: no_section, import n 0, export n 0 | boot2: not spawned: no_section, import n 0, export n 0  not covered
+   [WP_GROZA] boot1: spawned wpn_fn2000 (found), import n 90783, export n 30290 | boot2: spawned wpn_fn2000 (found), import n 90834, export n 30304  COVERED
+   [WP_RG6  ] boot1: spawned wpn_rg-6 (listed), import n 90742, export n 30277 | boot2: spawned wpn_rg-6 (listed), import n 90752, export n 30277  COVERED
+   [WP_SHOTG] boot1: not spawned: no_section, import n 0, export n 0 | boot2: not spawned: no_section, import n 0, export n 0  not covered
+   covered 15 of 29 tried: S_M209 DET_SCIE DET_ELIT DET_ADVA S_FOOD G_F1_S E_HLMET E_STLK WP_HPSA WP_RPG7 WP_SVU WP_USP45 WP_VAL WP_GROZA WP_RG6
+   not covered, stay on the desk read: SM_BLOOD SM_BURER SM_CHIMS SM_CONTR SM_IZLOM SM_POLTR SM_GIANT SM_SNORK SM_DOG_P SM_RAT S_PDA WP_VINT WP_WALTH WP_SHOTG SM_DOG_F C_HLCP_S O_PHYS_S O_DSTR_S ZS_NGRAV ZS_TORRD ZS_AMEBA ON_OFF_S
+   classes in the import tables, either boot: 74
+== calibration and trust, timed boots
+   1i-m boot1: lines failing the timed-entity counts: 0
+      n0a: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.870  ok
+      n0b: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.874  ok
+      n1: 61 x timed/walked 1.0000  lap clock 57 ns  pair/sv_make 0.909  ok
+      n2: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.922  ok
+      n4: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.927  ok
+      n8: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.867  ok
+   1i-m boot2: lines failing the timed-entity counts: 0
+      n0a: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.888  ok
+      n0b: 61 x timed/walked 1.0000  lap clock 58 ns  pair/sv_make 0.899  ok
+      n1: 61 x timed/walked 1.0000  lap clock 57 ns  pair/sv_make 0.918  ok
+      n2: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.931  ok
+      n4: 61 x timed/walked 1.0000  lap clock 56 ns  pair/sv_make 0.930  ok
+      n8: 61 x timed/walked 1.0000  lap clock 59 ns  pair/sv_make 0.862  ok
+   calibration: ok   trust: ok
+== zero clients: boot1 / boot2  mean
+   gate lap       ns/entity     1.39 /     3.88      2.63   ms/s   0.114 /   0.318    0.216
+   enabled lap    ns/entity     7.41 /     8.69      8.05   ms/s   0.610 /   0.712    0.661
+   cast lap       ns/entity   130.79 /   135.62    133.20   ms/s  10.764 /  11.107   10.936
+   pair           ns/entity   138.20 /   144.31    141.26   ms/s  11.374 /  11.819   11.596
+   relevance lap  ns/entity    14.84 /    16.16     15.50   ms/s   1.222 /   1.323    1.273
+   sv_make        ns/entity   158.55 /   161.48    160.01   ms/s  13.049 /  13.225   13.137
+   entities reaching the test per second 82300 / 81898; walked 82300 / 81898
+== n8: boot1 / boot2  mean
+   gate lap       ns/entity     6.25 /     8.80      7.53   ms/s   0.559 /   0.788    0.674
+   enabled lap    ns/entity     9.38 /     9.65      9.52   ms/s   0.839 /   0.864    0.851
+   cast lap       ns/entity   151.16 /   155.61    153.39   ms/s  13.522 /  13.928   13.725
+   pair           ns/entity   160.54 /   165.27    162.90   ms/s  14.360 /  14.792   14.576
+   relevance lap  ns/entity    22.62 /    22.89     22.76   ms/s   2.023 /   2.049    2.036
+   sv_make        ns/entity   185.17 /   191.73    188.45   ms/s  16.564 /  17.161   16.862
+   entities reaching the test per second 89451 / 89507; walked 89451 / 89507
+== decision (zero clients; lines 5.0 and 2.0 ms/s)
+   pair cost 11.596 ms/s  (141.26 ns per reaching entity)  FIX WORTH RUNNING
