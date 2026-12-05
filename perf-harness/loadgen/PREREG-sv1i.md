@@ -208,3 +208,36 @@ One wording fix to section 4: "the fix branch is left unbuilt-on" should read "t
 reviewed (`src/xrGame/xrServer.cpp`). Output `out/cr_1i_check.txt`, sha256
 286fafb9806c231cc771aeecc358ee1f0565f49506835f76f3664fe6dee055fe. The check build is not rebuilt; the pinned exe
 4c22b499 stands. Nothing from any 1i boot had been read when this was written (the measure pair was still running).
+
+## 9. Erratum: the spawner never ran; second check pair (written 2026-12-05 04:45, before any 1i number was seen)
+
+What happened. The measure pair (m1, m2) and the check pair (k1, k2) all ended rc 0. The single registered read ran at
+04:43:41 and gave **INCOMPLETE, rc 3, no reading**: both check boots had whole import and export blocks but no
+SPAWN1I_DONE line. The reader stops at that gate, so no time, count or table from any of the four boots was printed or
+seen. Output: out/sv1i_measure_stdout.txt, sha256 e4422e636bed473d7bc6a48dc560c46733c1d3b99d0e7ddca9fb264fa8cba914.
+
+Cause, and it is my fault. The spawner hooked the host actor's script update. On the co-op server that update is
+retired after its first tick (a HUD script raises with no HUD; server.log line "COOP(binder): shedule_Update raised for
+[actor] id=0 - binder RETIRED"). I had recorded that fact on 2026-11-20 and did not apply it. Each check boot shows
+exactly one spawner line ("installed, 29 classes wanted"). So k1 and k2 are sv1h check boots over again: valid as far
+as they go, but they do not thin limit 2, which was the reason for the spawner.
+
+Fix. Spawner v2 runs from a level-wide call (AddUniqueCall, which the binder trace already uses on this server: 212
+RADIUS lines in k1). It waits for the object with id 0, then 10 s of game clock, then does one class per 500 ms, and
+removes itself after the DONE line. The class list, the section tests, the placement and the three log line formats
+are unchanged. sha256 63a8205decb6325b460145fcf70d3228dba406db83a8a1ccf5e463ef7b483637; stub test
+(loadgen/spawn1i_stub_test.lua, 2c9369a4be07249fd0eedfd4f90b846e39cb66c0fa814d4d23f34c14cba9e7be) passes under lua5.1.
+Nothing else changes: same reader, same coop_load.sh, same three exes, same thresholds, same predictions.
+
+Second check pair. This is the one retry of set K. New tags so nothing is overwritten:
+
+    Set K': COOP_BIN=bin_sv1ic tools/coop_set.sh k3:-coop_svprof,-eperf_spawn1i k4:-coop_svprof,-eperf_spawn1i
+    Read:   python3 -I tools/sv1i_read.py measure out/coop_m1 out/coop_m2 out/coop_k3 out/coop_k4
+
+That read is the reading. k1 and k2 are kept on disk and are not read for numbers. If k3 or k4 again has no DONE line,
+or a boot dies after a SPAWN1I line, there is no further retry: I report it, and the Overseer decides whether the
+measure question (addition a) is read without the coverage addition (b).
+
+Extra guess for the wrong-guess list: that the v1 spawner would run at all (I gave the check 92 %): wrong.
+New guess: v2 prints its DONE line in both boots, 80 %. Most likely failure: object id 0 is not reachable through
+level.object_by_id on the server, in which case there is again only the "installed v2" line.

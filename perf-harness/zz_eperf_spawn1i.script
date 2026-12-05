@@ -3,7 +3,7 @@
 -- the server command line (check boots only, never a timed boot: it changes the world). Lives in the scratch server's
 -- gamedata only. For each wanted class id it takes the first candidate section that exists and whose "class" line is
 -- exactly that id; if no listed candidate fits, it looks through system.ltx for a section of that class that passes the
--- same plain tests a spawnable section passes. One class per host update. Every result is one log line:
+-- same plain tests a spawnable section passes. One class per 500 ms, from a level-wide call. Every result is one log line:
 --   "* SPAWN1I: class=<id> section=<sec> id=<n> how=<listed|found>"   or   "* SPAWN1I_MISS: class=<id> why=<reason>"
 -- and at the end "* SPAWN1I_DONE: made=<n> missed=<n>".
 local cl = command_line and command_line() or ""
@@ -74,8 +74,7 @@ local function build_found(need)
 	end)
 end
 
-local upd, step, made, missed, done = 0, 0, 0, 0, false
-local START_UPD = 900   -- about 10 s of host updates after load, inside the first zero-client window
+local step, made, missed, done = 0, 0, 0, false
 
 local function place(kind, n, a)
 	local lv, gv = a:level_vertex_id(), a:game_vertex_id()
@@ -130,24 +129,32 @@ local function one(a)
 	end
 end
 
+-- Driver (v2): a level-wide call, not the host actor's update. On the co-op server the host actor's script update is
+-- RETIRED after its first tick (a HUD script raises with no HUD), so a hook on it runs once and never again; that is
+-- why v1 printed "installed" and nothing else in boots k1 and k2. The level-wide call runs every server frame. It
+-- waits for the host actor object (id 0), then 10 s of game clock, then does one class per 500 ms.
+local t_seen, t_next = nil, nil
+local function tick()
+	if done then return true end
+	-- id 0 is the host actor; db.actor may point at a joined player's actor, so it is only the fallback
+	local a = level.object_by_id and level.object_by_id(0) or nil
+	if not a and db and db.actor and db.actor:id() == 0 then a = db.actor end
+	if not a then return false end
+	local t = time_global()
+	if not t_seen then t_seen = t t_next = t + 10000 return false end
+	if t < t_next then return false end
+	t_next = t + 500
+	local ok, err = pcall(one, a)
+	if not ok then
+		missed = missed + 1
+		emit("* SPAWN1I_MISS: class=%s why=lua_error %s", tostring(WANT[step] and WANT[step][1]), tostring(err))
+	end
+	return done
+end
+
 function on_game_start()
 	if not on then return end
-	local ab = bind_stalker and bind_stalker.actor_binder
-	if not (ab and ab.update) then emit("* SPAWN1I_MISS: class=ALL why=no_actor_binder") return end
-	local real = ab.update
-	ab.update = function(self, delta)
-		local r = real(self, delta)
-		if not done and self.object and self.object:id() == 0 then
-			upd = upd + 1
-			if upd >= START_UPD and upd % 30 == 0 then
-				local ok, err = pcall(one, self.object)
-				if not ok then
-					missed = missed + 1
-					emit("* SPAWN1I_MISS: class=%s why=lua_error %s", tostring(WANT[step] and WANT[step][1]), tostring(err))
-				end
-			end
-		end
-		return r
-	end
-	emit("* SPAWN1I: installed, %d classes wanted", #WANT)
+	if not AddUniqueCall then emit("* SPAWN1I_MISS: class=ALL why=no_AddUniqueCall") return end
+	AddUniqueCall(tick)
+	emit("* SPAWN1I: installed v2, %d classes wanted", #WANT)
 end

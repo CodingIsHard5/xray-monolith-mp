@@ -14,12 +14,30 @@ local function run(flag, have)
   env.level = { vertex_in_direction=function(lv,d,dist) return 77 end, vertex_position=function(v) return {x=1,y=2,z=3} end }
   local nid=100
   env.alife = function() return { create=function(self,sec,pos,lv,gv) nid=nid+1 created[#created+1]=sec return {id=nid} end } end
+  local hostobj = { id=function() return 0 end, level_vertex_id=function() return 5 end, game_vertex_id=function() return 6 end, position=function() return {x=0,y=0,z=0} end }
+  local now, calls, present = 0, {}, false
+  env.time_global = function() return now end
+  env.level.object_by_id = function(id) if present and id == 0 then return hostobj end return nil end
+  env.db = { actor = { id=function() return 9 end } }   -- a joined player's actor: must never be used
+  env.AddUniqueCall = function(f) calls[#calls+1] = f end
   local ab = { update=function() return "r" end }
   env.bind_stalker = { actor_binder = ab }
   local f = assert(loadfile(arg[1])); setfenv(f, env); f(); env.on_game_start()
-  local host = { object = { id=function() return 0 end, level_vertex_id=function() return 5 end, game_vertex_id=function() return 6 end, position=function() return {x=0,y=0,z=0} end } }
-  local other = { object = { id=function() return 9 end } }
-  for i=1,3000 do assert(ab.update(host, 1) == "r"); ab.update(other, 1) end
+  assert(ab.update(nil, 1) == "r", "the actor update must be left alone")
+  if not flag then assert(#calls == 0, "flag off registers nothing") return lines, created end
+  assert(#calls == 1)
+  for i=1,200 do now = now + 16; assert(calls[1]() == false) end   -- no host actor yet: nothing happens
+  assert(#lines == 1 and #created == 0, "must wait for the host actor")
+  present = true
+  local removed, first_at = false, nil
+  for i=1,4000 do
+    now = now + 16
+    local r = calls[1]()
+    if #created > 0 and not first_at then first_at = now end
+    if r == true then removed = true break end
+  end
+  assert(removed, "call must remove itself after DONE")
+  assert(first_at and first_at - (200*16) >= 10000, "first spawn at least 10 s after the host actor is seen")
   return lines, created
 end
 local M={class="x", visual="v", species="s", rank="1"}
