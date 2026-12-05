@@ -78,7 +78,8 @@ a proposal to the Overseer. No code before that.
 
 - The first ray is the bulk (2.69 ms/s per player). Nothing in this split shows its result being thrown away: a
   blocked ray is the answer. I name no candidate there.
-- The exact-repeat cache never hit in either boot (0 of about 1.5 million rays). Either the ray's start and end
+- The exact-repeat cache never hit at 8 clients in either boot (0 of about 3,100 and 3,300 rays a second; the
+  reader prints counts for that window only). Either the ray's start and end
   change every time, or the cache test can never pass; I have not read which. Stated, not chased.
 - Stage 0 is small (0.46 ms/s per player together).
 
