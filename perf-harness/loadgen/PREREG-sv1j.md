@@ -93,3 +93,11 @@ rays-per-call trust gates are the likeliest to fail); then C1 FOR A DESK READ 25
 
 To be appended before the first boot: exe hash of `coopload/bin_sv1jm`, reader and `coop_load.sh` hashes, Security's
 SAFE and VERIFIED.
+
+Appended 2026-12-05 06:40:56, before any 1j boot:
+- `coopload/bin_sv1jm/OurDedicatedDX8.exe` 816fabd49fc883182c5c71bcf62bc84aecf1a9392db4b66af2f3ec2aeff9fc17
+  (CI run 47513649461, head 807b3f9ac), pdb 83c6849d20d7c51f9b2cc0d85a1adfdd66bd019269f3515dfd58c81cf92b9a81.
+- `tools/sv1j_read.py` 03df5c2875c6045cde1783063d98fc75d69da04a67b691bda6eaa06b1267a165 (self-test 9 of 9).
+- `tools/coop_load.sh` 7e33d51d4b687140f3c145b93bf9f0f1f2c1268679f9a7123f66f73d44acfd86.
+- Security: SAFE 3f1d0ec, VERIFIED 0feb159 (its own re-download byte-equal; pin 10/10).
+- This file before the pin was appended: 0a4615ebfa888b505f586dde4de50182ccda4d95eb056388a3eb335dec781d2a (commit 5ceb58df5).
