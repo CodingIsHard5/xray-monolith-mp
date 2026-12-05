@@ -1562,6 +1562,7 @@ void CAI_Stalker::shedule_Update(u32 DT)
 					Device.seqParallel.push_back(fastdelegate::FastDelegate0<>(this, &CCustomMonster::Exec_Visibility));
 				else
 				{
+					coop_vis_scope coop_vis; // step 1j: marks this call for the vision counters and laps (measure only)
 					START_PROFILE("stalker/schedule_update/vision")
 						Exec_Visibility();
 					STOP_PROFILE

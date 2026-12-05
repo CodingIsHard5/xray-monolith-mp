@@ -90,6 +90,22 @@ enum ECoopSvProfSlot
 	csp_x_en,           // 1i-fix: a copy of the bool read once per call (was xr_enet::enabled(), a strstr on Core.Params)
 	csp_x_cast,         // 1i-fix: cast_creature_abstract(), then the smart_cast to the actor class for creatures only
 	csp_x_rel,          // Net_Relevant() and, 1i-fix, the bool read once per call with cast_creature_abstract()
+	// step 1j: stalker vision (CCustomMonster::Exec_Visibility called from CAI_Stalker::shedule_Update), timed on 1 call
+	// in 7 only; consecutive laps. Measure only. v_s1 contains v_q_*; v_s2 contains v_u_diff and every v_t_*.
+	csp_v_cal,          // an empty lap: the cost of the lap clock itself (every timed call)
+	csp_v_s0,           // stage 0: eye_pp_s0 (CalculateBones and the eye matrix)
+	csp_v_s1,           // stage 0: eye_pp_s1, whole (range/fov, matrices, feel_vision_query)
+	csp_v_s2,           // stage 1: eye_pp_s2, whole (feel_vision_update)
+	csp_v_q_frustum,    // in v_s1: the frustum and g_SpatialSpace->q_frustum
+	csp_v_q_rel,        // in v_s1: dcast + feel_vision_isRelevant per object, then sort and unique
+	csp_v_u_diff,       // in v_s2: the two set differences with o_new / o_delete, and the copy query = seen
+	csp_v_t_pt,         // in v_s2, per traced item with a ray: CFORM test, get_last_local_point_on_mesh, the direction
+	csp_v_t_ray,        //   the cache test, TestRayTri or ObjectSpace.RayQuery
+	csp_v_t_qray,       //   g_SpatialSpace->q_ray, when the item was still visible after the ray
+	csp_v_t_qray_b,     //   the same, when the ray had already put the item under the threshold
+	csp_v_t_obj,        //   the loop over the q_ray objects (_RayQuery each), item still visible before it
+	csp_v_t_obj_b,      //   the same, item already under the threshold before it
+	csp_v_t_tail,       //   the fuzzy update, with get_new_local_point_on_mesh when invisible
 	csp_count
 };
 
@@ -145,6 +161,33 @@ enum ECoopSvProfCount
 	cspc_mk_actor,       // entities the player-body test skips
 	cspc_mk_notrel,      // entities the relevance test skips
 	cspc_mk_calls,       // MakeUpdatePackets calls
+	// step 1j (stalker vision; all calls unless "timed")
+	cspc_v_calls,        // Exec_Visibility calls from a stalker update, past the alive test
+	cspc_v_samp,         // of which timed (1 in 7): must equal the v_cal call count
+	cspc_v_s2,           // calls that ran stage 1 (the ray stage)
+	cspc_v_samp_s2,      // timed calls that ran stage 1: must equal the v_s2 call count
+	cspc_v_q_spatial,    // objects returned by q_frustum
+	cspc_v_q_seen,       // objects left in `seen` after the relevance test and unique
+	cspc_v_u_new,        // o_new calls
+	cspc_v_u_del,        // o_delete calls
+	cspc_v_items,        // items walked by o_trace
+	cspc_v_samp_items,   // of which in a timed call
+	cspc_v_nocform,      // items with no collision form
+	cspc_v_zero,         // items at zero distance
+	cspc_v_near,         // items inside the always-visible distance
+	cspc_v_far,          // items that get a ray: must equal cache + tri + query
+	cspc_v_samp_far,     // of which in a timed call: must equal the v_t_pt / v_t_ray / v_t_tail call counts
+	cspc_v_cache,        // rays answered by the cached result
+	cspc_v_tri,          // rays answered by the cached triangle
+	cspc_v_query,        // rays that ran ObjectSpace.RayQuery
+	cspc_v_pre_blocked,  // rays already under the threshold before q_ray
+	cspc_v_samp_pre_blocked, // of which in a timed call: must equal the v_t_qray_b / v_t_obj_b call counts
+	cspc_v_qray_objs,    // objects returned by q_ray
+	cspc_v_obj_tests,    // collidable model _RayQuery calls in the object loop
+	cspc_v_obj_tests_b,  // of which for an item already under the threshold
+	cspc_v_coll,         // rays where the object loop found a collision
+	cspc_v_coll_new,     // of which the item was still visible before the loop (the loop changed the outcome)
+	cspc_v_invis,        // rays that end under the threshold
 	cspc_count
 };
 enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4, COOP_CTX_WXFORM = 8, COOP_CTX_BW = 16 };
@@ -169,6 +212,30 @@ inline int coop_svprof_pctx()
 	return (c & COOP_CTX_THINK) ? 0 : 1;
 }
 XRCORE_API extern int g_coop_planner_depth; // nesting depth of timed planner sections (game thread only)
+// Step 1j: set by coop_vis_scope around the stalker's Exec_Visibility call (game thread only, profiling on).
+// 0 = not inside that call, 1 = count only, 2 = count and time.
+XRCORE_API extern int g_coop_vis;
+XRCORE_API int coop_vis_enter(); // picks 1 or 2 (every 7th call is timed); 0 when profiling is off or not the game thread
+struct coop_vis_scope
+{
+	bool set;
+	coop_vis_scope() : set(false)
+	{
+		const int v = coop_vis_enter();
+		if (v)
+		{
+			set = true;
+			g_coop_vis = v;
+		}
+	}
+	~coop_vis_scope()
+	{
+		if (set)
+			g_coop_vis = 0;
+	}
+	coop_vis_scope(const coop_vis_scope&) = delete;
+	coop_vis_scope& operator=(const coop_vis_scope&) = delete;
+};
 // RAII so an exception thrown through a planner section (a Lua error in an evaluator) cannot leave the depth raised.
 struct coop_planner_depth_guard
 {

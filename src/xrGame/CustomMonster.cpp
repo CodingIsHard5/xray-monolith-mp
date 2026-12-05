@@ -1369,13 +1369,37 @@ void CCustomMonster::Exec_Visibility()
 	if (!g_Alive()) return;
 
 	Device.Statistic->AI_Vis.Begin();
+	// step 1j (measure only): g_coop_vis is non-zero only inside a stalker's call with profiling on
+	const int coop_vis = g_coop_vis;
+	const bool coop_vis_s2 = (eye_pp_stage % 2) == 1;
+	if (coop_vis)
+	{
+		coop_svprof_count(cspc_v_calls, 1);
+		if (coop_vis_s2)
+		{
+			coop_svprof_count(cspc_v_s2, 1);
+		}
+		if (coop_vis == 2)
+		{
+			coop_svprof_count(cspc_v_samp, 1);
+			if (coop_vis_s2)
+			{
+				coop_svprof_count(cspc_v_samp_s2, 1);
+			}
+		}
+	}
+	coop_svprof_lap coop_vlap(coop_vis == 2);
+	coop_vlap.mark(csp_v_cal);
 	switch (eye_pp_stage % 2)
 	{
 	case 0:
 		eye_pp_s0();
+		coop_vlap.mark(csp_v_s0);
 		eye_pp_s1();
+		coop_vlap.mark(csp_v_s1);
 		break;
 	case 1: eye_pp_s2();
+		coop_vlap.mark(csp_v_s2);
 		break;
 	}
 	++eye_pp_stage;

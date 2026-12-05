@@ -8,6 +8,7 @@
 #include "device.h"
 #include "../Include/xrRender/RenderVisual.h"
 #include "../Include/xrRender/Kinematics.h"
+#include "../xrCore/coop_svprof.h" // perf/loadgen step 1j: vision counters and laps (measure only)
 
 ENGINE_API u16 g_coop_vistrace_owner = u16(-1);
 ENGINE_API u16 g_coop_vistrace_owner2 = u16(-1);
@@ -139,6 +140,8 @@ namespace Feel
 
 	void Vision::feel_vision_query(Fmatrix& mFull, Fvector& P)
 	{
+		const int coop_vis = g_coop_vis;
+		coop_svprof_lap coop_qlap(coop_vis == 2);
 		CFrustum Frustum;
 		Frustum.CreateFromMatrix(mFull, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
 
@@ -151,6 +154,7 @@ namespace Feel
 			STYPE_VISIBLEFORAI,
 			Frustum
 		);
+		coop_qlap.mark(csp_v_q_frustum);
 
 		// Determine visibility for dynamic part of scene
 		seen.clear_and_reserve();
@@ -166,10 +170,18 @@ namespace Feel
 			xr_vector<CObject*>::iterator end = std::unique(seen.begin(), seen.end());
 			if (end != seen.end()) seen.erase(end, seen.end());
 		}
+		coop_qlap.mark(csp_v_q_rel);
+		if (coop_vis)
+		{
+			coop_svprof_count(cspc_v_q_spatial, r_spatial.size());
+			coop_svprof_count(cspc_v_q_seen, seen.size());
+		}
 	}
 
 	void Vision::feel_vision_update(CObject* parent, Fvector& P, float dt, float vis_threshold)
 	{
+		const int coop_vis = g_coop_vis;
+		coop_svprof_lap coop_ulap(coop_vis == 2);
 		// B-A = objects, that become visible
 		if (!seen.empty())
 		{
@@ -183,6 +195,10 @@ namespace Feel
 					query.begin(), query.end(),
 					diff.begin());
 				diff.resize(E - diff.begin());
+				if (coop_vis)
+				{
+					coop_svprof_count(cspc_v_u_new, diff.size());
+				}
 				for (u32 i = 0; i < diff.size(); i++)
 					o_new(diff[i]);
 			}
@@ -197,12 +213,17 @@ namespace Feel
 				seen.begin(), seen.end(),
 				diff.begin());
 			diff.resize(E - diff.begin());
+			if (coop_vis)
+			{
+				coop_svprof_count(cspc_v_u_del, diff.size());
+			}
 			for (u32 i = 0; i < diff.size(); i++)
 				o_delete(diff[i]);
 		}
 
 		// Copy results and perform traces
 		query = seen;
+		coop_ulap.mark(csp_v_u_diff);
 		o_trace(P, dt, vis_threshold);
 	}
 
@@ -228,11 +249,25 @@ namespace Feel
 			}
 		} coop_dump = { this };
 		RQR.r_clear();
+		const int coop_vis = g_coop_vis; // step 1j, measure only
 		xr_vector<feel_visible_Item>::iterator I = feel_visible.begin(), E = feel_visible.end();
 		for (; I != E; I++)
 		{
+			coop_svprof_lap coop_tlap(coop_vis == 2);
+			if (coop_vis)
+			{
+				coop_svprof_count(cspc_v_items, 1);
+				if (coop_vis == 2)
+				{
+					coop_svprof_count(cspc_v_samp_items, 1);
+				}
+			}
 			if (0 == I->O->CFORM())
 			{
+				if (coop_vis)
+				{
+					coop_svprof_count(cspc_v_nocform, 1);
+				}
 				I->fuzzy = -1;
 				continue;
 			}
@@ -250,6 +285,10 @@ namespace Feel
 			D.sub(OP, P);
 			if (fis_zero(D.magnitude()))
 			{
+				if (coop_vis)
+				{
+					coop_svprof_count(cspc_v_zero, 1);
+				}
 				I->fuzzy = 1.f;
 				continue;
 			}
@@ -257,6 +296,15 @@ namespace Feel
 			float f = D.magnitude() + .2f;
 			if (f > fuzzy_guaranteed)
 			{
+				if (coop_vis)
+				{
+					coop_svprof_count(cspc_v_far, 1);
+					if (coop_vis == 2)
+					{
+						coop_svprof_count(cspc_v_samp_far, 1);
+					}
+				}
+				coop_tlap.mark(csp_v_t_pt);
 				D.div(f);
 				// setup ray defs & feel params
 				collide::ray_defs RD(P, D, f, CDB::OPT_CULL,
@@ -267,6 +315,10 @@ namespace Feel
 				if (I->Cache.result && I->Cache.similar(P, D, f))
 				{
 					// similar with previous query
+					if (coop_vis)
+					{
+						coop_svprof_count(cspc_v_cache, 1);
+					}
 					feel_params.vis = I->Cache_vis;
 					// Log("cache 0");
 				}
@@ -275,6 +327,10 @@ namespace Feel
 					float _u, _v, _range;
 					if (CDB::TestRayTri(P, D, I->Cache.verts, _u, _v, _range, false) && (_range > 0 && _range < f))
 					{
+						if (coop_vis)
+						{
+							coop_svprof_count(cspc_v_tri, 1);
+						}
 						feel_params.vis = 0.f;
 						// Log("cache 1");
 					}
@@ -282,6 +338,10 @@ namespace Feel
 					{
 						// cache outdated. real query.
 						VERIFY(!fis_zero(RD.dir.magnitude()));
+						if (coop_vis)
+						{
+							coop_svprof_count(cspc_v_query, 1);
+						}
 
 #ifdef SPATIAL_CHANGE
 					    if (g_pGameLevel->ObjectSpace.RayQuery(RQR, RD, feel_vision_callback, &feel_params, feel_vision_test_callback, const_cast<CObject*>(m_owner)))
@@ -302,8 +362,24 @@ namespace Feel
 					}
 				}
 				// Log("Vis",feel_params.vis);
+				coop_tlap.mark(csp_v_t_ray);
+				// step 1j: was the item already under the threshold before the object pass? (measure only)
+				const bool coop_pre_blocked = feel_params.vis < feel_params.vis_threshold;
+				if (coop_vis && coop_pre_blocked)
+				{
+					coop_svprof_count(cspc_v_pre_blocked, 1);
+					if (coop_vis == 2)
+					{
+						coop_svprof_count(cspc_v_samp_pre_blocked, 1);
+					}
+				}
 				r_spatial.clear_not_free();
 				g_SpatialSpace->q_ray(r_spatial, 0, STYPE_VISIBLEFORAI, P, D, f);
+				coop_tlap.mark(coop_pre_blocked ? csp_v_t_qray_b : csp_v_t_qray);
+				if (coop_vis)
+				{
+					coop_svprof_count(cspc_v_qray_objs, r_spatial.size());
+				}
 
 				RD.flags = CDB::OPT_ONLYFIRST;
 
@@ -330,6 +406,14 @@ namespace Feel
 #endif
 
 					RQR.r_clear();
+					if (coop_vis && object && object->collidable.model)
+					{
+						coop_svprof_count(cspc_v_obj_tests, 1);
+						if (coop_pre_blocked)
+						{
+							coop_svprof_count(cspc_v_obj_tests_b, 1);
+						}
+					}
 					if (object && object->collidable.model && !object->collidable.model->_RayQuery(RD, RQR))
 						continue;
 
@@ -338,6 +422,15 @@ namespace Feel
 					break;
 				}
 
+				coop_tlap.mark(coop_pre_blocked ? csp_v_t_obj_b : csp_v_t_obj);
+				if (coop_vis && collision_found)
+				{
+					coop_svprof_count(cspc_v_coll, 1);
+					if (!coop_pre_blocked)
+					{
+						coop_svprof_count(cspc_v_coll_new, 1);
+					}
+				}
 				if (collision_found)
 					feel_params.vis = 0.f;
 
@@ -360,6 +453,10 @@ namespace Feel
 				if (feel_params.vis < feel_params.vis_threshold)
 				{
 					// INVISIBLE, choose next point
+					if (coop_vis)
+					{
+						coop_svprof_count(cspc_v_invis, 1);
+					}
 					I->fuzzy -= fuzzy_update_novis * dt;
 					clamp(I->fuzzy, -.5f, 1.f);
 					I->cp_LP = I->O->get_new_local_point_on_mesh(I->bone_id);
@@ -370,9 +467,14 @@ namespace Feel
 					I->fuzzy += fuzzy_update_vis * dt;
 					clamp(I->fuzzy, -.5f, 1.f);
 				}
+				coop_tlap.mark(csp_v_t_tail);
 			}
 			else
 			{
+				if (coop_vis)
+				{
+					coop_svprof_count(cspc_v_near, 1);
+				}
 				// VISIBLE, 'cause near
 				I->fuzzy += fuzzy_update_vis * dt;
 				clamp(I->fuzzy, -.5f, 1.f);
