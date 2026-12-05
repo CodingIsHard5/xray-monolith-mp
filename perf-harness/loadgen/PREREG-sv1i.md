@@ -293,3 +293,30 @@ Open for the Overseer: (1) read the measure question on m1 m2 with k1 k2 as the 
 coverage, no spawned classes); that needs the new spawner-fired gate not to apply to k1/k2, so it is a reader change
 and the Overseer's call. (2) a further check pair with items only (15 item classes were made in the smoke, none of
 them fights), which thins the item part of limit 2 and leaves all 11 monster classes on the desk read.
+
+### 9d. Overseer ruling: read the measure question on m1 m2 with k1 k2 (written 2026-12-05 04:54, before the read)
+
+Ruling: option 1, once. The read is
+
+    python3 -I tools/sv1i_read.py measure-nospawn out/coop_m1 out/coop_m2 out/coop_k1 out/coop_k2 > out/sv1i_measure_k12_stdout.txt
+
+The spawner-fired gate (9a) does not apply to k1 and k2. Why: in those two boots the spawner never ran (9), so there
+is no DONE line and nothing was spawned; they are whole check boots of the kind sv1h read. The new mode
+`measure-nospawn` differs from `measure` in that gate's scope and nothing else: in place of "the spawner fired" it
+requires that the boot holds NO spawner class, miss or DONE line at all, so it cannot be pointed at a boot where the
+spawner did run. Every other gate, the check arm, the thresholds and the rule are the same code. Selftest 30/30.
+
+Coverage for this read is sv1h level: no spawned classes. **Limit 2 stands unchanged** in the reading: the 11 monster
+classes and the 26 item and other classes the check has never seen stay on the desk read, named. The coverage
+predictions of section 3 (covered monsters 8 of 10, covered items 8 of 19, the named list) are scored as not tested,
+and I count the coverage addition as failed on my side, twice.
+
+k3's timers, counts and check tables stay unread for good. Its log is kept only as the crash record
+(out/coop_k3/server_died.log); the reader is never run on it.
+
+Plainly: while testing the new mode I ran it once on m1 m2 with two check folders that do not exist, with all output
+thrown away, to see the exit code (3). Nothing was printed to me; it was still a run on real data that I should have
+done on fixtures only.
+
+After the read: FIX WORTH RUNNING leads to one items-only check pair (a new spawner version through Security) and
+set F; DROP ends 1i, the 665/680 fix is dropped and the fix build is never booted; BETWEEN goes to the Overseer.

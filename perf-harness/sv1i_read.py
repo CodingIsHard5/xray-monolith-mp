@@ -6,6 +6,9 @@ against new for every entity, and spawned objects of classes the sv1h check neve
 Usage: python3 -I sv1i_read.py measure <1i-m boot> <1i-m boot> <check boot> <check boot>
        python3 -I sv1i_read.py fix <1i-m boot> <1i-m boot> <fix boot> <fix boot>
        python3 -I sv1i_read.py selftest
+       python3 -I sv1i_read.py measure-nospawn <1i-m boot1> <1i-m boot2> <check boot1> <check boot2>
+         (erratum 9d: as measure, but the two check boots must hold NO spawner class, miss or DONE line; the
+         spawner-fired gate does not apply; everything else, gates, check arm and rule, is the same code)
 
 Timed boots (1i-m and 1i-fix) hold svprof_<w>.txt for w in n0a n0b n1 n2 n4 n8, with COOP_SVPROF and COOP_SVPROF2
 lines. Engine times are already ms per second. Check boots hold server.log with cumulative COOP_IMPCHK and COOP_EXPCHK
@@ -244,7 +247,7 @@ def load_timed(dirs, names):
     return boots, bad
 
 
-def measure(dirs):
+def measure(dirs, nospawn=False):
     names = ['1i-m boot1', '1i-m boot2']
     boots, bad = load_timed(dirs[:2], names)
     chk = []
@@ -253,15 +256,19 @@ def measure(dirs):
         cf = os.path.join(d, 'conditions.txt')
         print('   ' + (open(cf).read().strip().replace('\n', ' ') if os.path.exists(cf) else 'conditions.txt MISSING'))
         c = read_check(d)
-        fired = (c is not None and len(c['done']) == 1 and int(c['done'][0][0]) >= 1
-                 and int(c['done'][0][0]) == len(c['made']))
+        if nospawn:   # erratum 9d: the two boots where the spawner never ran; the gate is that it truly did not
+            fired = c is not None and len(c['done']) == 0 and len(c['made']) == 0 and len(c['miss']) == 0
+        else:
+            fired = (c is not None and len(c['done']) == 1 and int(c['done'][0][0]) >= 1
+                     and int(c['done'][0][0]) == len(c['made']))
         if c is None or c['imp'] is None or c['exp'] is None or not fired:
             what = 'no server.log' if c is None else (f'import block {"ok" if c["imp"] else "MISSING"}, export block '
                                                     f'{"ok" if c["exp"] else "MISSING"}, SPAWN1I_DONE lines {len(c["done"])}, '
                                                     f'DONE made {c["done"][0][0] if len(c["done"]) == 1 else "-"}, '
                                                     f'SPAWN1I class lines {len(c["made"])}')
-            print(f'   check boot{i}: {what}: COMPLETE needs one whole block of each, one DONE line, and the spawner '
-                  f'fired (DONE made >= 1 and equal to the number of SPAWN1I class lines)'); bad = 1
+            need = ('no spawner class, miss or DONE line at all (measure-nospawn)' if nospawn else
+                    'one DONE line, and the spawner fired (DONE made >= 1 and equal to the number of SPAWN1I class lines)')
+            print(f'   check boot{i}: {what}: COMPLETE needs one whole block of each, {need}'); bad = 1
         chk.append(c)
     if bad:
         print('INCOMPLETE: no reading'); return 3
@@ -269,7 +276,8 @@ def measure(dirs):
     ok = True
     for i, c in enumerate(chk, 1):
         print(f'   check boot{i}: import packets {c["imp"]["h"]["packets"]}, export calls {c["exp"]["h"]["calls"]}, '
-              f'spawner made {c["done"][0][0]} missed {c["done"][0][1]}')
+              + ('spawner did not run (no spawned classes: coverage is sv1h level)' if nospawn else
+                 f'spawner made {c["done"][0][0]} missed {c["done"][0][1]}'))
         a = arm('import', c['imp'], 'dis_body', 'body_yes', 50000000)
         b = arm('export', c['exp'], 'dis_skip', 'skip_yes', 20000000)
         for tag, blk in (('import', c['imp']), ('export', c['exp'])):
@@ -394,14 +402,18 @@ def _check(d, bad=None, spawn=('SM_BLOOD', 'WP_VAL')):
     os.makedirs(d, exist_ok=True)
     open(os.path.join(d, 'conditions.txt'), 'w').write('synthetic\n')
     cls = [('II_FOOD', 60000000, 0, 0), ('AI_STL_S', 3000000, 3000000, 0), ('S_ACTOR', 400000, 400000, 400000)]
-    cls += [(f'C{i:02d}', 100000 + i, 0, 0) for i in range(8)] + [(s, 5000, 5000 if s.startswith('SM_') else 0, 0) for s in spawn]
+    cls += [(f'C{i:02d}', 100000 + i, 0, 0) for i in range(8)] + [(s, 5000, 5000 if s.startswith('SM_') else 0, 0) for s in (spawn or ())]
     with open(os.path.join(d, 'server.log'), 'w', newline='') as f:
+        norun = spawn is None   # the v1 case: an "installed" line and nothing else
+        spawn = spawn or ()
+        if norun:
+            f.write('* SPAWN1I: installed, 29 classes wanted\r\n')
         for s in spawn:
             f.write(f'* SPAWN1I: class={s} section=sec_{s.lower()} id=7 how=listed\r\n')
         for s in TRIED:
-            if s not in spawn:
+            if s not in spawn and not norun:
                 f.write(f'* SPAWN1I_MISS: class={s} why=no_section\r\n')
-        if bad != 'nodone':
+        if bad != 'nodone' and not norun:
             f.write(f'* SPAWN1I_DONE: made={len(spawn)} missed={len(TRIED) - len(spawn)}\r\n')
         for tag, key, third, yes, scale in (('COOP_IMPCHK', 'packets', 'dis_body', 'body_yes', 1.0),
                                             ('COOP_EXPCHK', 'calls', 'dis_skip', 'skip_yes', 0.5)):
@@ -452,6 +464,14 @@ def selftest():
     _check(D('k0'), spawn=())
     rc, o = run(measure, [D('m1'), D('m2'), D('k1'), D('k0')])
     case('spawner made 0 is INCOMPLETE', rc == 3 and 'spawner fired' in o and 'DONE made 0' in o, o)
+    _check(D('n1'), spawn=None); _check(D('n2'), spawn=None)
+    rc, o = run(lambda d: measure(d, nospawn=True), [D('m1'), D('m2'), D('n1'), D('n2')])
+    case('nospawn reads boots with no spawner lines', rc == 0 and 'FIX WORTH RUNNING' in o and 'spawner did not run' in o
+         and 'covered 0 of 29 tried' in o, o)
+    rc, o = run(lambda d: measure(d, nospawn=True), [D('m1'), D('m2'), D('n1'), D('k1')])
+    case('nospawn refuses a boot where the spawner ran', rc == 3, o)
+    rc, o = run(measure, [D('m1'), D('m2'), D('n1'), D('n2')])
+    case('measure still refuses boots with no spawner lines', rc == 3, o)
     _timed(D('lo1'), en_ns=3.0, cast_ns=9.0); _timed(D('lo2'), en_ns=3.0, cast_ns=9.0)
     rc, o = run(measure, [D('lo1'), D('lo2'), D('k1'), D('k2')])
     case('small pair is DROP', rc == 0 and '  DROP' in o, o)
@@ -491,6 +511,8 @@ if __name__ == '__main__':
         sys.exit(selftest())
     if len(a) == 5 and a[0] == 'measure':
         sys.exit(measure(a[1:]))
+    if len(a) == 5 and a[0] == 'measure-nospawn':
+        sys.exit(measure(a[1:], nospawn=True))
     if len(a) == 5 and a[0] == 'fix':
         sys.exit(fix(a[1:]))
     print(__doc__)
