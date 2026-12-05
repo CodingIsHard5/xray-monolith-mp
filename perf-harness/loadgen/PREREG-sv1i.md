@@ -275,3 +275,21 @@ from the system.ltx lookup, not my list (S_FOOD booster_script, E_STLK army_noso
 WP_USP45 wpn_fnp45, WP_GROZA wpn_fn2000). No timer or check-arm line was opened.
 Guesses: DONE seen, right; alive, right; made 12 to 22, **wrong** (25: I under-guessed).
 Condition met, so k3/k4 run. "Made" is not yet "covered": covered means the class shows in both check tables.
+
+### 9c. k3 died after spawner lines: stopped, no retry (written 2026-12-05 04:52)
+
+k3 started 04:51:16 and the server died at 04:52:09 in the first zero-client window (set rc 1; k4 not started; claim
+released). The spawner had printed 11 class lines (ten monsters and S_M209). The monsters fought each other; the
+second death (bloodsucker killed by psy dog) ended in a fatal Lua error on the server ("error in error handling",
+unprotected luabind call, script_engine.cpp:331). Log kept as out/coop_k3/server_died.log, sha256
+4e85b2f4132c0a23943a78158f4b879f6867c4ef0922f0caf57ef02afb1c7762. Entered in BUGFIXES.md.
+
+By the rule in section 4 (a check boot dies after a SPAWN1I line) I stop here and report; no retry is spent and none
+is left for set K in any case. No timer, count or check table from any 1i boot has been read. The smoke did not show
+this because it stopped 20 s after the DONE line, before any monster had died. My guess that monsters 80 to 110 m
+from the host would "leave the host alone at first" missed that they are within reach of each other: wrong.
+
+Open for the Overseer: (1) read the measure question on m1 m2 with k1 k2 as the check boots (whole blocks, sv1h-level
+coverage, no spawned classes); that needs the new spawner-fired gate not to apply to k1/k2, so it is a reader change
+and the Overseer's call. (2) a further check pair with items only (15 item classes were made in the smoke, none of
+them fights), which thins the item part of limit 2 and leaves all 11 monster classes on the desk read.
