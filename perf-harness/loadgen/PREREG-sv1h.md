@@ -181,3 +181,20 @@ GAIN CONFIRMED 85 %, PARTIAL 13 %, NO GAIN 2 %.
    network slope is to be quoted from these boots.
 5. The same `enabled() && smart_cast` pair sits in the outgoing stream at `xrServer.cpp:665`. It is not
    touched here and not covered by this GO.
+
+## 7. Pin (appended 2026-12-05 01:41:16, before any 1h boot)
+
+- CI: fix build run 47488225052 (success, head 6c134ea2af8065cc545fa9155df0380eb27f9889); check build run
+  47488226930 (success, head 2177461482b203043f524d50440264381f97c132).
+- `coopload/bin_sv1hf/OurDedicatedDX8.exe` sha256 1affc13ea4193e5abe96c4569e724a391f140fe1ef05c634696d2afd009fd696
+  (fix; byte-equal to the artifact; the string COOP_IMPCHK is absent from it).
+- `coopload/bin_sv1hc/OurDedicatedDX8.exe` sha256 a68d8da69300c0eda0bca82d5f2dd06026b7f1188db5d8bd9143fe2b8059c991
+  (check; byte-equal to the artifact).
+- Folder lists: `coopload/bin_sv1hf.sha256`, `coopload/bin_sv1hc.sha256`. The seven support files in each are
+  the same bytes as in the 1g pin.
+- `sv1h_read.py` f101d16049f7bf58a8b0e4cfc7b8c7035ba9eb20f2532c5d08d99f6cacf85735;
+  `coop_load.sh` 0bf555d40bff415f5de3a93723e1df48e9b222541498a051ef6c6c7d62ff42e8.
+- CORRECTION to section 1a, made before any run: the check build's diff against 1g is 114 insertions and
+  0 deletions, not 132 as I wrote. I had not re-counted after splitting the build in two.
+- CodeRabbit: check build, no findings. Fix build, one question (can the actor cast accept an object whose
+  creature test is null); answered in 2c, and counted by the check arm.
