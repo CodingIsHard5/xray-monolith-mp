@@ -15,17 +15,10 @@ end
 
 -- kind "m": a monster, placed up to 80 to 110 m from the host on a real level vertex (far enough to leave the host
 -- alone at first, near enough to stay online); listed sections only, never a looked-up one. kind "i": an item, 3 m away.
+-- v3 (2026-12-05): ITEMS ONLY. The ten monster rows are gone: in boot k3 the spawned monsters fought each other and a
+-- death ended in a fatal script error on the server. No monster is spawned by this script any more; all monster
+-- classes stay on the desk read. The "m" code paths below are kept unused so the diff is the list alone.
 local WANT = {
-	{ "SM_BLOOD", "m", { "bloodsucker_weak", "bloodsucker_normal", "psysucker_white" } },
-	{ "SM_BURER", "m", { "burer_weak", "burer_normal" } },
-	{ "SM_CHIMS", "m", { "chimera_weak", "chimera_normal" } },
-	{ "SM_CONTR", "m", { "m_controller_normal", "controller_tubeman", "m_controller_e" } },
-	{ "SM_IZLOM", "m", { "fracture_weak", "fracture_normal" } },
-	{ "SM_POLTR", "m", { "m_poltergeist_normal_tele", "m_poltergeist_e" } },
-	{ "SM_GIANT", "m", { "gigant_weak", "gigant_normal" } },
-	{ "SM_SNORK", "m", { "snork_weak", "snork_normal" } },
-	{ "SM_DOG_P", "m", { "psy_dog_normal", "psy_dog" } },
-	{ "SM_RAT", "m", { "rat_weak", "rat_normal", "m_rat_e" } },
 	{ "S_M209", "i", { "ammo_m209", "ammo_m209_bad" } },
 	{ "DET_SCIE", "i", { "detector_scientific" } },
 	{ "DET_ELIT", "i", { "detector_elite" } },
@@ -156,5 +149,5 @@ function on_game_start()
 	if not on then return end
 	if not AddUniqueCall then emit("* SPAWN1I_MISS: class=ALL why=no_AddUniqueCall") return end
 	AddUniqueCall(tick)
-	emit("* SPAWN1I: installed v2, %d classes wanted", #WANT)
+	emit("* SPAWN1I: installed v3 items only, %d classes wanted", #WANT)
 end

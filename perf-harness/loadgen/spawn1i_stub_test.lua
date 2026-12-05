@@ -50,10 +50,12 @@ local made, miss, done = {}, {}, 0
 for _, l in ipairs(l1) do
   local c = l:match("^%* SPAWN1I: class=(%S+) section=") if c then made[c] = l end
   local m = l:match("^%* SPAWN1I_MISS: class=(%S+)") if m then miss[m] = l end
-  if l:match("^%* SPAWN1I_DONE: made=4 missed=25$") then done = done + 1 end
+  if l:match("^%* SPAWN1I_DONE: made=2 missed=17$") then done = done + 1 end
 end
-assert(made.SM_BLOOD and made.SM_BURER and made.WP_VAL, "listed")
+assert(made.WP_VAL, "listed")
+for c,_ in pairs(made) do assert(c:sub(1,3) ~= "SM_", "v3 must never spawn a monster") end
+for c,_ in pairs(miss) do assert(c:sub(1,3) ~= "SM_", "v3 must not even try a monster") end
 assert(made.S_FOOD and made.S_FOOD:find("section=some_food") and made.S_FOOD:find("how=found"), "found item")
-assert(miss.SM_RAT, "monster must not be looked up"); assert(miss.WP_SVU, "wrong class refused"); assert(miss.DET_ELIT, "no visual refused")
-assert(done == 1, "done line: "..table.concat(l1,"\n")); assert(#c1 == 4)
+assert(miss.WP_SVU, "wrong class refused"); assert(miss.DET_ELIT, "no visual refused")
+assert(done == 1, "done line: "..table.concat(l1,"\n")); assert(#c1 == 2)
 print("stub ok", #l1, "lines")

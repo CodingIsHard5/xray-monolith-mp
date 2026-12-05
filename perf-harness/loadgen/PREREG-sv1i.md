@@ -320,3 +320,28 @@ done on fixtures only.
 
 After the read: FIX WORTH RUNNING leads to one items-only check pair (a new spawner version through Security) and
 set F; DROP ends 1i, the 665/680 fix is dropped and the fix build is never booted; BETWEEN goes to the Overseer.
+
+### 9e. Measure read done; items-only check pair registered (written 2026-12-05 04:55, before any k5/k6 or f boot is read)
+
+Measure read, once, 04:55:03, rc 0: out/sv1i_measure_k12_stdout.txt, sha256
+e86327b8ad9e8fd0fa8869bd982011685d689ebda4dfe0de0e89b3a6d5a2be55. Check arm PASS in both boots, import and export;
+calibration and trust ok; pair cost 11.596 ms/s at zero clients: **FIX WORTH RUNNING**. Set F (f1, f2 on bin_sv1if)
+started 04:55:14 as registered in section 4; its read is the registered `fix` read, unchanged.
+
+Items-only check pair (the Overseer's option 2: one pair, items only, no monster rig).
+Spawner v3: the ten monster rows are removed from the list and nothing else changes (sha256
+25c3b4dfa9467ba4347c2560094dd16ea847e5d004058c0b5911f21196ad38c7; stub test
+bd906ffae233180aff28ce3a8a7f2da0537f2042382ed3b2770af8afe35514d1 passes and asserts no monster is tried). It is
+installed only after set F has ended, because coop_load.sh copies the spawner at every server start.
+
+    Set K'': COOP_BIN=bin_sv1ic tools/coop_set.sh k5:-coop_svprof,-eperf_spawn1i k6:-coop_svprof,-eperf_spawn1i
+    Read:    python3 -I tools/sv1i_read.py measure out/coop_m1 out/coop_m2 out/coop_k5 out/coop_k6 > out/sv1i_items_stdout.txt
+
+Read once. What it is read for: the check arm on k5 and k6 (all difference counts 0 with the item classes present) and
+the coverage lines. The timing part of that output is the same m1 m2 data as the measure read and is not a second
+score. No retry: if a boot dies or the spawner does not fire, the item classes stay on the desk read and I say so.
+All 11 monster classes stay on the desk read whatever happens (10 no longer tried, SM_DOG_F never tried).
+Guesses: both boots end rc 0, 85 %; spawner makes 15 of 19 in each (as the smoke), 80 %; items covered in both
+tables 12 (8 to 15): a spawned item lying on the ground is exported, but it shows in the IMPORT table only if a
+client sends an update for it, so some may show in export only and count as not covered; check arm PASS 95 % given
+complete boots.
