@@ -621,6 +621,10 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 	if (cull_on && !per_client) coop_gather_cull_anchors();
 	const bool cull_active = cull_on && !per_client && !m_coop_cull_anchors.empty();
 
+	// Read once per call, not once (or twice) per entity. enabled() scans the start-up command line (Core.Params),
+	// which nothing writes while a level runs, so every entity gets the same answer.
+	const bool coop_mk_udp = xr_enet::enabled();
+
 	xrS_entities::iterator I = entities.begin();
 	xrS_entities::iterator E = entities.end();
 	for (; I != E; ++I)
@@ -654,7 +658,9 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		// Player bodies are already replicated by the §19 M_CL_UPDATE relay — position AND
 		// health, same net_Export format — so this stream is pure redundancy for them, and
 		// removing it leaves exactly one authority over a player's body: that player.
-		if (xr_enet::enabled() && smart_cast<CSE_ALifeCreatureActor*>(&Test))
+		// One virtual call answers no for everything that is not a creature, so the costly failed smart_cast runs only
+		// for creatures. An actor is always a creature, so the answer is unchanged.
+		if (coop_mk_udp && Test.cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(&Test))
 			continue;
 
 		// MP fork (§19 co-op): among creatures, stock X-Ray declares ONLY the actor
@@ -669,7 +675,7 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		// CSE_ALifeCreatureAbstract::UPDATE_Write, so just let them through here rather
 		// than changing Net_Relevant() itself (which is multiply inherited by the human /
 		// monster CSE classes and would need per-class disambiguation).
-		if (!Test.Net_Relevant() && !(xr_enet::enabled() && Test.cast_creature_abstract()))
+		if (!Test.Net_Relevant() && !(coop_mk_udp && Test.cast_creature_abstract()))
 			continue;
 
 		// §3 win #2b inc3 (per-client update packets): stream an AMBIENT creature to THIS client only if it
