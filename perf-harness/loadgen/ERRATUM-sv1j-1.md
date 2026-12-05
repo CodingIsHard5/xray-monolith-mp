@@ -44,3 +44,6 @@ the three stage laps add up to `st_vision`. Not seen: any slope, any share, any 
 
 I recommend A: the failed test is the instrument's print width, the data-side gates all pass, and no result has been
 seen. If the Overseer prefers B, I do B.
+
+Correction, 2026-12-05 07:18: the header says "Written 07:20". The clock said 07:17:20 at the commit; I wrote the
+header time from memory.
