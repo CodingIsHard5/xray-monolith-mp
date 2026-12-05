@@ -16,6 +16,9 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 #endif // #ifndef MASTER_GOLD
 
 	R_ASSERT(CL->flags.bLocal);
+	// Read once per packet, not once per object: enabled() scans the start-up command line
+	// (Core.Params), which nothing writes while a level runs, so every object gets the same answer.
+	const bool coop_udp = xr_enet::enabled();
 	// while has information
 	while (!P.r_eof())
 	{
@@ -48,9 +51,13 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 		// owner walked to. The player's M_CL_UPDATE is the co-op authority for their own body
 		// (§15) — the server's own copy of it must not compete. Same principle as keeping player
 		// actors out of the outgoing update stream, applied to the incoming writeback.
-		const bool coop_player_body = E && xr_enet::enabled()
+		// cast_creature_abstract() is one virtual call that answers no for everything that is not a
+		// creature (items, zones, smart terrains: nearly every object here), so the costly failed
+		// smart_cast runs only for creatures. An actor is always a creature, so the answer is unchanged.
+		const bool coop_player_body = E && coop_udp
 			&& (E->m_coop_orphaned
-				|| (smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner && E->owner != GetServerClient()));
+				|| (E->cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner
+					&& E->owner != GetServerClient()));
 		if (coop_player_body)
 		{
 			E->net_Ready = TRUE;   // still "seen"; only the state write is refused
