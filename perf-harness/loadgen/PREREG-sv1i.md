@@ -1,0 +1,177 @@
+# PREREG sv1i: the player-body test in the export loop, measured first, then fixed (registered 2026-12-05 03:11:12)
+
+Overseer ruling 2026-12-05 (sv1h): step 1i for `xrServer.cpp:665` "under the same six conditions (registration first,
+check arm branching from the old predicate, read once)", plus (a) measure before fixing, with a threshold below which
+the fix is dropped, and (b) use the check build to thin sv1h limit 2 by spawning the unseen classes.
+Nothing here has been booted. No threading change, no reordering, no change in what is written.
+
+## 1. What is measured and what would be fixed
+
+`xrServer::MakeUpdatePackets` (`src/xrGame/xrServer.cpp`) walks every server entity about 30 times a second. For
+each entity that passes the owner / net_Ready / phantom tests it runs, on base 1g (line numbers of 1g):
+
+    665   if (xr_enet::enabled() && smart_cast<CSE_ALifeCreatureActor*>(&Test)) continue;
+    680   if (!Test.Net_Relevant() && !(xr_enet::enabled() && Test.cast_creature_abstract())) continue;
+
+This is the same pair sv1h removed from the import loop: a `strstr` over the command line, and a `smart_cast` that
+fails for everything except a player body.
+
+- **Build 1i-m** (measure only), `perf/loadgen-1i-m` 96bd9bcd5, one commit on 1g (1c35d08b3), +80 -4 in
+  `coop_svprof.h`, `coop_svprof.cpp`, `xrServer.cpp`. Laps on 1 entity in 61: `x_cal` (empty lap), `x_gate` (the three
+  early tests), `x_en` (line 665's `enabled()`), `x_cast` (line 665's cast), `x_rel` (line 680). Counts for every
+  entity: `mk_ents`, `mk_samp`, `mk_reach`, `mk_samp_reach`, `mk_actor`, `mk_notrel`, `mk_calls`. The two tests are the
+  same expressions in the same order, their results held in a local so a lap can sit between.
+- **Build 1i-check**, `perf/loadgen-1i-check` 426d9a821, one commit on 1h-check (217746148), +105 -0 in
+  `xrServer.cpp` only. The export loop is the unchanged expression; beside it `coop_exp_chk_note` evaluates the old and
+  the new form for every entity that reaches line 665 and counts `dis_en`, `dis_cast`, `dis_skip`, `skip_yes` and a
+  per-class table. It prints cumulative `COOP_EXPCHK` blocks every 2048 calls. The sv1h import check
+  (`COOP_IMPCHK`) is still in this build, unchanged. The check takes no branch at all: the loop's own `if` is the old
+  predicate.
+- **Build 1i-fix**, `perf/loadgen-1i-fix` de443d989, one commit on 1i-m. It is booted ONLY if the measure reading
+  says so (section 4).
+  - A1: `const bool coop_mk_udp = xr_enet::enabled();` once per call, used at 665 and at 680.
+  - A2: `Test.cast_creature_abstract()` before the `smart_cast` at 665.
+  The untouched `enabled()` calls at 1g lines 645 (diagnostic, off by default) and 753 (only under throttle flags)
+  stay as they are.
+
+### 1a. Every line the fix build changes against 1i-m (condition 2; Security is asked to confirm this list)
+
+`git diff 96bd9bcd5 de443d989`: 2 files, +12 -6.
+
+- `src/xrGame/xrServer.cpp` (line numbers of the fix build):
+  - 656-658 new: two comment lines and `const bool coop_mk_udp = xr_enet::enabled();`
+  - 716 changed: `const bool coop_mk_en = coop_mk_udp;` (was `= xr_enet::enabled();`)
+  - 718-721 changed: two comment lines and
+    `const bool coop_mk_actor = coop_mk_en && Test.cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(&Test);`
+    over two lines (was `coop_mk_en && smart_cast<...>(&Test);`)
+  - 741 changed: `... && !(coop_mk_udp && Test.cast_creature_abstract());` (was `!(xr_enet::enabled() && ...)`)
+- `src/xrCore/coop_svprof.h` lines 90-92: the comments of `csp_x_en`, `csp_x_cast`, `csp_x_rel`.
+
+Nothing else. The import loop in this build is the unfixed 1g one, so the comparison is the export loop alone.
+
+## 2. Desk proofs
+
+The proofs of PREREG-sv1h sections 2a to 2e hold here word for word for the functions involved (`enabled()` is a
+pure `strstr`; `cast_creature_abstract()` has exactly two definitions, neither writes; `smart_cast` writes its
+one-entry cache only on success; the five writers of `Core.Params` all run with no level alive). What is new here:
+
+- **Purity and call counts.** Under the fix `enabled()` is called once per call of `MakeUpdatePackets` and not once or
+  twice per entity. Nothing counts its calls. The casts no longer made are those on non-creatures; each of those
+  fails, and a failed cast writes nothing, so the cast cache holds the same entry at every later cast.
+- **A1, no writer inside the loop.** The loop body calls `Net_Relevant()` (virtual, C++ only, reads the entity),
+  `coop_is_decision_driven`, the cull-anchor test, and `UPDATE_Write` through the packet writer. A Lua override
+  reached from there can read the command line and has no way to write it. So `enabled()` gives the same answer for
+  every entity of a call.
+- **A2.** `creature && actor` equals `actor` because the actor class derives from the creature class
+  (`xrServer_Objects_ALife_Monsters.h:325`); not exported to Lua.
+- **Line 680.** Old and new differ only in which bool stands for `enabled()`. The check arm's `dis_en` compares those
+  two bools for every entity. The check does NOT call `Net_Relevant()` an extra time: its item overrides read
+  physics state and I did not prove them free of side effects, so I kept the check away from them.
+- **Null or half-built.** `Test` is a reference to a map value; an entity enters the map only after the factory
+  returned it and leaves before it is destroyed (sv1h 2d). The old cast and the new virtual call read the same
+  vtable pointer first.
+- **Single player.** Without `-xrnet_udp`: old 665 stops at `enabled()`; new 665 stops at the bool. Line 680 becomes
+  `!Net_Relevant()` in both. Desk only.
+- **Order, timing, thread.** Same loop, same thread, same order of entities, same packets. Nothing written changes.
+
+## 3. The spawner (ruling point 2b)
+
+`zz_eperf_spawn1i.script` (test-only, scratch server gamedata, active only with `-eperf_spawn1i`). About 10 s after
+load it creates, one per 30 host updates, one object for each of 29 class ids the sv1h check never saw: monsters
+80 to 110 m from the host on a real level vertex, items 3 m away. A section is used only if it exists and its `class`
+line is exactly the wanted id. For items with no listed fit it takes the first section of that class in `system.ltx`
+that has `visual`, `inv_name`, `cost`, `inv_weight`. Monsters are never looked up, only listed. One log line per class.
+Stub test: `loadgen/spawn1i_stub_test.lua` (flag off does nothing; listed, found, wrong class, missing visual).
+
+- Tried (29): SM_BLOOD SM_BURER SM_CHIMS SM_CONTR SM_IZLOM SM_POLTR SM_GIANT SM_SNORK SM_DOG_P SM_RAT S_M209 DET_SCIE
+  DET_ELIT DET_ADVA S_FOOD G_F1_S E_HLMET E_STLK S_PDA WP_HPSA WP_RPG7 WP_SVU WP_USP45 WP_VAL WP_VINT WP_WALTH WP_GROZA
+  WP_RG6 WP_SHOTG.
+- Not tried, stay on the desk read whatever happens: SM_DOG_F (a psy-dog phantom needs its parent dog), C_HLCP_S
+  (helicopter), O_PHYS_S and O_DSTR_S (level physics objects), ZS_NGRAV ZS_TORRD ZS_AMEBA (zones need a shape packet),
+  ON_OFF_S (a squad is never an online object).
+- **Classes I expect to see covered** (both check boots, import table): the nine monsters SM_BLOOD SM_BURER SM_CHIMS
+  SM_CONTR SM_IZLOM SM_POLTR SM_GIANT SM_SNORK SM_DOG_P (their sections are in the loose configs with the right
+  class), and the items DET_SCIE DET_ELIT S_M209 G_F1_S (same). **Expected not covered:** SM_RAT (no section found).
+  **Unknown:** the other 15 items. This pack maps most guns onto a few classes (the sv1h tables show eleven weapon
+  ids for the whole world), so several of the old weapon class ids may have no section at all.
+- The spawner runs in the check boots only. It changes the world, so no timed number is taken from a check boot.
+- Risk: a spawned section could kill the boot. If a check boot dies after a SPAWN1I line, I stop and report; I do not
+  spend the retry on the same script.
+
+## 4. Runs, gates, rules
+
+All headless, never :0, each set under its own EXCLUSIVE claim through the queue, protected-title and Sober checks
+first, only while Caden is not on. At most one retry per set, never after a GPU/NVML death, never for the spawner case
+above. A claim refusal is not a retry.
+
+    Set M:  COOP_BIN=bin_sv1im tools/coop_set.sh m1:-coop_svprof m2:-coop_svprof
+    Set K:  COOP_BIN=bin_sv1ic tools/coop_set.sh k1:-coop_svprof,-eperf_spawn1i k2:-coop_svprof,-eperf_spawn1i
+    Read ONCE:  python3 -I tools/sv1i_read.py measure out/coop_m1 out/coop_m2 out/coop_k1 out/coop_k2
+
+The reader's docstring is the fixed text of the gates (COMPLETE rc 3, CHECK ARM rc 5, CALIBRATION and TRUST rc 4).
+**Threshold (ruling point 2a):** the pair's cost (`x_en` + `x_cast`, estimated for all entities) in ms/s at zero
+clients, mean of the two boots: **>= 5.0 FIX WORTH RUNNING; under 2.0 DROP; between is the Overseer's call.**
+Why these lines: 5 ms/s is half a percent of the server's one core and about a third of what `sv_make` costs today;
+under 2 ms/s the gain would sit inside boot-to-boot spread. This cost is per server, not per player (one export pass
+per update whatever the client count), so the 0.5 ms/s-per-player lever rule does not fit it.
+
+Only on FIX WORTH RUNNING (or the Overseer's yes on a middle result):
+
+    Set F:  COOP_BIN=bin_sv1if tools/coop_set.sh f1:-coop_svprof f2:-coop_svprof
+    Read ONCE:  python3 -I tools/sv1i_read.py fix out/coop_m1 out/coop_m2 out/coop_f1 out/coop_f2
+
+Rule on GAIN total (`sv_make` in ns per entity that reaches the test, 1i-m minus fix, zero clients): >= 80 GAIN
+CONFIRMED; 20 to 80 PARTIAL; under 20 NO GAIN. For the Overseer. On DROP the fix boots never run and the fix branch is
+left unbuilt-on.
+
+The check arm passes only with `dis_en`, `dis_cast` and the whole-decision count all exactly 0 in both loops and both
+boots, non-empty counts (import >= 50M objects, export >= 20M), a per-class table that sums to the total, and the
+three kinds of class present. Coverage of the spawned classes is reported and scored against section 3, not gated.
+
+## 5. Predictions
+
+Zero clients unless said. Each names what it rests on.
+
+| quantity | guess (interval) | rests on |
+|---|---|---|
+| `x_en` lap, ns per reaching entity | 11.7 (9-15) | sv1g/sv1h `i_en` 11.7 |
+| `x_cast` lap | 135 (110-150) | sv1h `i_cast` 138, here without the orphan and owner tests |
+| pair, ns | 147 (120-165) | sum |
+| `x_rel` lap | 22 (12-45) | one virtual call plus the second `enabled()`; item overrides may cost more |
+| `x_gate` lap | 3 (0-10) | three field tests |
+| share of walked entities that reach the test | 0.85 (0.65-1.00) | sv1g: `sv_make` 12.3 ms/s over 30 x 2734 walks = 150 ns per walk, against a guessed 170-180 per reaching entity. I have no direct count; wide on purpose |
+| lap clock, ns | 58 (50-70) | sv1h 57-60 |
+| pair cost, ms/s, mean of two boots | 12 (7-17) | 147 ns x 30/s x about 2,300 to 3,500 reaching entities; each earlier pair had one small and one large world |
+| `sv_make`, ms/s, mean | 15 (10-21) | sv1g 12.3 at the small world |
+| pair / `sv_make` | 0.80 (0.60-1.05) | laps over-count by about 1.1 (sv1h 1.097) |
+| check: export entities compared per boot | 85M (45M-140M) | 30 calls/s x about 2,700 x 1,050 s |
+| check: export old-decision-yes per boot | 100k (40k-200k) | derived from known rates, as ordered: 30 calls/s x 1,050 s = 31k for the host body, plus client windows (about 600 s x 30 x a mean of 3.75 client bodies = 67k) |
+| check: import old-decision-yes per boot | 240k (150k-350k) | sv1h measured 241k and 240k |
+| check: import objects per boot | 264M (220M-330M) | sv1h 264M |
+| check: classes in an import table | 70 (60-86) | 57 seen plus the covered ones; the table holds 96 |
+| covered monsters (of 10 tried) | 8 (5-9) | section 3 |
+| covered items (of 19 tried) | 8 (3-15) | section 3; my weakest guess |
+| fix stage: `x_en` lap after | 2 (0-6) | sv1h fix 3.65, here a plain copy |
+| fix stage: `x_cast` lap after | 9 (4-20) | sv1h fix 9.33 |
+| fix stage: GAIN A1 / A2 / rel, ns | 9.7 (6-13) / 126 (100-142) / 10 (4-14) | differences of the above |
+| fix stage: GAIN total, ns per reaching entity | 133 (100-155) | lap sum 146 over 1.1 |
+| fix stage: `sv_make` ns per reaching entity before / after | 176 (150-230) / 43 (25-80) | |
+| fix stage: gain in ms/s | 11.6 (7-17) | 133 ns x 30/s x about 2,900 |
+
+Outcomes: check arm passes both boots 92 %; all measure gates pass 80 %; then FIX WORTH RUNNING 88 %, BETWEEN 9 %,
+DROP 3 %. Fix stage, if run: all gates pass 85 %; then CONFIRMED 85 %, PARTIAL 12 %, NO GAIN 3 %.
+The sv1h miss (I guessed 5M yes-decisions, there were 240k) is why both yes-count guesses above are built from the
+per-window rates and not from a feeling for size.
+
+## 6. Limits known before the run
+
+1. As in sv1h: no end-to-end state comparison of old against new exists for co-op. The proof is decision-equality per
+   entity plus the desk read.
+2. The check arm does not re-run `Net_Relevant()`; for line 680 it shows only that the two bools are equal.
+3. Classes not covered after this run stay on the desk read and are listed by name in the reading.
+4. A spawned object is a stand-in: one object of a class, placed by a test script, not that class in every state the
+   game can put it in.
+5. Before and after come from different boots with different worlds; gains are per entity, ms/s beside.
+6. Zero clients decides. With per-client packets (`per_client`, off in these boots) the loop would run once per
+   client and the cost would scale with players; that mode is not measured here.
+7. This is a per-server cost, about 1 % of one core. It is a smaller lever than the import fix (38 ms/s).

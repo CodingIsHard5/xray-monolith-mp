@@ -17,7 +17,7 @@ mkroot() { # dir, gamedata target
 big() { for p in "$@"; do echo "$(awk '/VmRSS/{print $2}' /proc/$p/status 2>/dev/null || echo 0) $p"; done | sort -rn | head -1 | cut -d' ' -f2; }
 usebin() { # root: point <root>/bin at $S/$COOP_BIN; refuse a missing exe or a bin that is not our symlink
   local b="$S/${COOP_BIN:-bin}"
-  case "${COOP_BIN:-bin}" in bin|bin_svprof|bin_svclass|bin_svstalker|bin_sv1d|bin_sv1f|bin_sv1g|bin_sv1hc|bin_sv1hf) ;; *) echo "REFUSED: COOP_BIN ${COOP_BIN} not known"; exit 2;; esac
+  case "${COOP_BIN:-bin}" in bin|bin_svprof|bin_svclass|bin_svstalker|bin_sv1d|bin_sv1f|bin_sv1g|bin_sv1hc|bin_sv1hf|bin_sv1im|bin_sv1ic|bin_sv1if) ;; *) echo "REFUSED: COOP_BIN ${COOP_BIN} not known"; exit 2;; esac
   [ -f "$b/OurDedicatedDX8.exe" ] || { echo "REFUSED: no exe in $b"; exit 2; }
   [ -L "$S/$1/bin" ] || { echo "REFUSED: $S/$1/bin is not a symlink"; exit 2; }
   ln -sfn "$b" "$S/$1/bin"
@@ -44,6 +44,8 @@ server)
   shift; usebin sv; cd "$S/sv" || exit 2
   # step 1d-1f: the test-only binder Lua split; inert unless the server gets -coop_luaprof (refreshed on every server start)
   cp --remove-destination "$P/harness/zz_eperf_luaprof.script" "$S/gamedata_sv/scripts/" || exit 2
+  # step 1i: the test-only spawner of classes the check never saw; inert unless the server gets -eperf_spawn1i
+  cp --remove-destination "$P/harness/zz_eperf_spawn1i.script" "$S/gamedata_sv/scripts/" || exit 2
   systemd-run --user --scope --quiet --collect -p MemoryMax=6G -p MemorySwapMax=0 -- \
     "${common[@]}" taskset -c 2,3 nice -n 19 ionice -c3 wine bin/OurDedicatedDX8.exe -nointro -noprefetch -nosound -mp_host -mp_port $PORT \
     -xrnet_udp -mp_noauth -start "server(n1-autosave/single/alife/load)" -fp_svtime -coop_clframetrace "$@" \

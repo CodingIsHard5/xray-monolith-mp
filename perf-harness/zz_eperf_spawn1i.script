@@ -1,0 +1,153 @@
+-- Test-only (EnginePerf, loadgen step 1i): put one object of each class the sv1h check boots never saw next to the host
+-- actor on the co-op SERVER, so the old-against-new check counts those classes too. Active ONLY with -eperf_spawn1i on
+-- the server command line (check boots only, never a timed boot: it changes the world). Lives in the scratch server's
+-- gamedata only. For each wanted class id it takes the first candidate section that exists and whose "class" line is
+-- exactly that id; if no listed candidate fits, it looks through system.ltx for a section of that class that passes the
+-- same plain tests a spawnable section passes. One class per host update. Every result is one log line:
+--   "* SPAWN1I: class=<id> section=<sec> id=<n> how=<listed|found>"   or   "* SPAWN1I_MISS: class=<id> why=<reason>"
+-- and at the end "* SPAWN1I_DONE: made=<n> missed=<n>".
+local cl = command_line and command_line() or ""
+local on = string.find(cl, "-eperf_spawn1i", 1, true) ~= nil
+
+local function emit(fmt, ...)
+	printf("%s", string.format(fmt, ...))
+end
+
+-- kind "m": a monster, placed up to 80 to 110 m from the host on a real level vertex (far enough to leave the host
+-- alone at first, near enough to stay online); listed sections only, never a looked-up one. kind "i": an item, 3 m away.
+local WANT = {
+	{ "SM_BLOOD", "m", { "bloodsucker_weak", "bloodsucker_normal", "psysucker_white" } },
+	{ "SM_BURER", "m", { "burer_weak", "burer_normal" } },
+	{ "SM_CHIMS", "m", { "chimera_weak", "chimera_normal" } },
+	{ "SM_CONTR", "m", { "m_controller_normal", "controller_tubeman", "m_controller_e" } },
+	{ "SM_IZLOM", "m", { "fracture_weak", "fracture_normal" } },
+	{ "SM_POLTR", "m", { "m_poltergeist_normal_tele", "m_poltergeist_e" } },
+	{ "SM_GIANT", "m", { "gigant_weak", "gigant_normal" } },
+	{ "SM_SNORK", "m", { "snork_weak", "snork_normal" } },
+	{ "SM_DOG_P", "m", { "psy_dog_normal", "psy_dog" } },
+	{ "SM_RAT", "m", { "rat_weak", "rat_normal", "m_rat_e" } },
+	{ "S_M209", "i", { "ammo_m209", "ammo_m209_bad" } },
+	{ "DET_SCIE", "i", { "detector_scientific" } },
+	{ "DET_ELIT", "i", { "detector_elite" } },
+	{ "DET_ADVA", "i", { "detector_advanced" } },
+	{ "S_FOOD", "i", {} },
+	{ "G_F1_S", "i", { "grenade_f1", "grenade_gd-05" } },
+	{ "E_HLMET", "i", { "helm_respirator", "helm_tactic" } },
+	{ "E_STLK", "i", { "stalker_outfit", "novice_outfit" } },
+	{ "S_PDA", "i", {} },
+	{ "WP_HPSA", "i", { "wpn_hpsa" } },
+	{ "WP_RPG7", "i", { "wpn_rpg7" } },
+	{ "WP_SVU", "i", { "wpn_svu" } },
+	{ "WP_USP45", "i", { "wpn_usp" } },
+	{ "WP_VAL", "i", { "wpn_val" } },
+	{ "WP_VINT", "i", { "wpn_vintorez" } },
+	{ "WP_WALTH", "i", { "wpn_walther" } },
+	{ "WP_GROZA", "i", { "wpn_groza" } },
+	{ "WP_RG6", "i", { "wpn_rg-6", "wpn_rg6" } },
+	{ "WP_SHOTG", "i", { "wpn_spas12", "wpn_wincheaster1300", "wpn_toz34" } },
+}
+-- Not tried, by design (stay on the desk read): SM_DOG_F (a psy-dog phantom needs its parent dog; it may appear by
+-- itself if the psy dog fights), C_HLCP_S (helicopter), O_PHYS_S and O_DSTR_S (level physics objects),
+-- ZS_NGRAV, ZS_TORRD, ZS_AMEBA (anomaly zones need a shape packet), ON_OFF_S (a squad is never an online object).
+
+local ini = system_ini()
+local function class_of(sec)
+	if not ini:section_exist(sec) then return nil end
+	if not ini:line_exist(sec, "class") then return nil end
+	return ini:r_string_ex(sec, "class")
+end
+local function plain_ok(sec, kind)
+	if not ini:line_exist(sec, "visual") then return false end
+	if kind == "i" then
+		return ini:line_exist(sec, "inv_name") and ini:line_exist(sec, "cost") and ini:line_exist(sec, "inv_weight")
+	end
+	return ini:line_exist(sec, "species")
+end
+
+local found = nil   -- class id -> first fitting section from system.ltx, built once and only for classes with no listed fit
+local function build_found(need)
+	found = {}
+	ini:section_for_each(function(sec)
+		local c = ini:line_exist(sec, "class") and ini:r_string_ex(sec, "class") or nil
+		if c and need[c] and not found[c] and plain_ok(sec, need[c]) then found[c] = sec end
+		return false
+	end)
+end
+
+local upd, step, made, missed, done = 0, 0, 0, 0, false
+local START_UPD = 900   -- about 10 s of host updates after load, inside the first zero-client window
+
+local function place(kind, n, a)
+	local lv, gv = a:level_vertex_id(), a:game_vertex_id()
+	if kind == "i" then
+		local p = a:position()
+		return vector():set(p.x + 3 + (n % 6) * 0.4, p.y + 0.6, p.z + 3 + math.floor(n / 6) * 0.4), lv, gv
+	end
+	local ang = n * 0.5236   -- 30 degrees apart
+	local v = level.vertex_in_direction(lv, vector():set(math.cos(ang), 0, math.sin(ang)), 80 + (n % 3) * 15)
+	if not v or v >= 4294967295 then return nil end
+	return level.vertex_position(v), v, gv
+end
+
+local function one(a)
+	step = step + 1
+	local w = WANT[step]
+	if not w then
+		done = true
+		emit("* SPAWN1I_DONE: made=%d missed=%d", made, missed)
+		return
+	end
+	local cls, kind, sec, how = w[1], w[2], nil, "listed"
+	for _, s in ipairs(w[3]) do
+		if class_of(s) == cls and plain_ok(s, kind) then sec = s break end
+	end
+	if not sec and kind == "i" then
+		if not found then
+			local need = {}
+			for _, x in ipairs(WANT) do if x[2] == "i" then need[x[1]] = x[2] end end
+			build_found(need)
+		end
+		sec, how = found[cls], "found"
+	end
+	if not sec then
+		missed = missed + 1
+		emit("* SPAWN1I_MISS: class=%s why=no_section", cls)
+		return
+	end
+	local pos, lv, gv = place(kind, step, a)
+	if not pos then
+		missed = missed + 1
+		emit("* SPAWN1I_MISS: class=%s why=no_vertex section=%s", cls, sec)
+		return
+	end
+	local se = alife():create(sec, pos, lv, gv)
+	if se then
+		made = made + 1
+		emit("* SPAWN1I: class=%s section=%s id=%d how=%s", cls, sec, se.id, how)
+	else
+		missed = missed + 1
+		emit("* SPAWN1I_MISS: class=%s why=create_failed section=%s", cls, sec)
+	end
+end
+
+function on_game_start()
+	if not on then return end
+	local ab = bind_stalker and bind_stalker.actor_binder
+	if not (ab and ab.update) then emit("* SPAWN1I_MISS: class=ALL why=no_actor_binder") return end
+	local real = ab.update
+	ab.update = function(self, delta)
+		local r = real(self, delta)
+		if not done and self.object and self.object:id() == 0 then
+			upd = upd + 1
+			if upd >= START_UPD and upd % 30 == 0 then
+				local ok, err = pcall(one, self.object)
+				if not ok then
+					missed = missed + 1
+					emit("* SPAWN1I_MISS: class=%s why=lua_error %s", tostring(WANT[step] and WANT[step][1]), tostring(err))
+				end
+			end
+		end
+		return r
+	end
+	emit("* SPAWN1I: installed, %d classes wanted", #WANT)
+end
