@@ -577,6 +577,102 @@ void xrServer::coop_relevance_diag()
 	ForEachClientDo(fd);
 }
 
+// perf/loadgen step 1i, CHECK build (never the fixed build). For every entity that reaches the player-body test of the
+// export loop below, evaluate the OLD and the NEW form of that test and count where they differ, in total and per class
+// id. The loop still takes its branch from the old expression, untouched. Nothing here writes to the entity. The one
+// piece of engine state it can touch is smart_cast's own last-hit cache, which only changes how fast a later cast is,
+// never its result. Net_Relevant() is NOT called here: fix A1 changes only which bool stands for xr_enet::enabled() in
+// the relevance test, and dis_en below compares exactly those two bools for every entity.
+namespace
+{
+	struct coop_exp_chk_class
+	{
+		CLASS_ID id;
+		u32 n, creature, actor, dis;
+	};
+	const u32 coop_exp_chk_max = 96;
+	coop_exp_chk_class s_xchk_class[coop_exp_chk_max];
+	u32 s_xchk_classes = 0, s_xchk_overflow = 0;
+	u32 s_xchk_objs = 0, s_xchk_calls = 0;
+	u32 s_xchk_dis_en = 0, s_xchk_dis_cast = 0, s_xchk_dis_skip = 0, s_xchk_skip_yes = 0;
+
+	void coop_exp_chk_note(CSE_Abstract& T, bool hoisted_en)
+	{
+		++s_xchk_objs;
+		const bool en_old = xr_enet::enabled();
+		const bool actor_old = !!smart_cast<CSE_ALifeCreatureActor*>(&T);
+		const bool creature = !!T.cast_creature_abstract();
+		const bool actor_new = T.cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(&T);
+		const bool skip_old = xr_enet::enabled() && smart_cast<CSE_ALifeCreatureActor*>(&T);
+		const bool skip_new = hoisted_en && T.cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(&T);
+		const bool dis = actor_old != actor_new;
+		if (en_old != hoisted_en)
+		{
+			++s_xchk_dis_en;
+		}
+		if (dis)
+		{
+			++s_xchk_dis_cast;
+		}
+		if (skip_old != skip_new)
+		{
+			++s_xchk_dis_skip;
+		}
+		if (skip_old)
+		{
+			++s_xchk_skip_yes;
+		}
+		u32 i = 0;
+		for (; i < s_xchk_classes; ++i)
+		{
+			if (s_xchk_class[i].id == T.m_tClassID)
+			{
+				break;
+			}
+		}
+		if (i == s_xchk_classes)
+		{
+			if (s_xchk_classes == coop_exp_chk_max)
+			{
+				++s_xchk_overflow;
+				return;
+			}
+			s_xchk_class[i].id = T.m_tClassID;
+			s_xchk_class[i].n = s_xchk_class[i].creature = s_xchk_class[i].actor = s_xchk_class[i].dis = 0;
+			++s_xchk_classes;
+		}
+		++s_xchk_class[i].n;
+		if (creature)
+		{
+			++s_xchk_class[i].creature;
+		}
+		if (actor_old)
+		{
+			++s_xchk_class[i].actor;
+		}
+		if (dis)
+		{
+			++s_xchk_class[i].dis;
+		}
+	}
+
+	// Cumulative totals, so the last block in the log is the whole boot up to that call.
+	void coop_exp_chk_print()
+	{
+		Msg("COOP_EXPCHK: calls=%u objs=%u skip_yes=%u dis_en=%u dis_cast=%u dis_skip=%u classes=%u overflow=%u",
+			s_xchk_calls, s_xchk_objs, s_xchk_skip_yes, s_xchk_dis_en, s_xchk_dis_cast, s_xchk_dis_skip, s_xchk_classes,
+			s_xchk_overflow);
+		for (u32 i = 0; i < s_xchk_classes; ++i)
+		{
+			string16 tmp;
+			CLSID2TEXT(s_xchk_class[i].id, tmp);
+			Msg("COOP_EXPCHK_CLASS: calls=%u id=[%s] n=%u creature=%u actor=%u dis=%u", s_xchk_calls, tmp,
+				s_xchk_class[i].n, s_xchk_class[i].creature, s_xchk_class[i].actor, s_xchk_class[i].dis);
+		}
+		Msg("COOP_EXPCHK_END: calls=%u", s_xchk_calls);
+	}
+}
+
 void xrServer::MakeUpdatePackets(xrClientData* target_client)
 {
 	NET_Packet tmpPacket;
@@ -629,6 +725,13 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 	if (cull_on && !per_client) coop_gather_cull_anchors();
 	const bool cull_active = cull_on && !per_client && !m_coop_cull_anchors.empty();
 
+	// step 1i CHECK build: the value fix A1 would use, read once per call, for the comparison only.
+	const bool coop_xchk_udp = xr_enet::enabled();
+	if ((++s_xchk_calls % 2048) == 0)
+	{
+		coop_exp_chk_print();
+	}
+
 	xrS_entities::iterator I = entities.begin();
 	xrS_entities::iterator E = entities.end();
 	for (; I != E; ++I)
@@ -662,6 +765,8 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		// Player bodies are already replicated by the §19 M_CL_UPDATE relay — position AND
 		// health, same net_Export format — so this stream is pure redundancy for them, and
 		// removing it leaves exactly one authority over a player's body: that player.
+		// step 1i CHECK build: count only; the decision below is the unchanged expression.
+		coop_exp_chk_note(Test, coop_xchk_udp);
 		if (xr_enet::enabled() && smart_cast<CSE_ALifeCreatureActor*>(&Test))
 			continue;
 
