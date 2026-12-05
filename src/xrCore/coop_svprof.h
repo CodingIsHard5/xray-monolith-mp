@@ -84,6 +84,12 @@ enum ECoopSvProfSlot
 	csp_i_cast,         // the rest of the co-op body check (m_coop_orphaned, smart_cast to the actor class, owner)
 	csp_i_read,         // net_Ready + UPDATE_Read + the size check, chunk larger than 1 byte
 	csp_i_read1,        // the same, chunk of 0 or 1 byte
+	// step 1i: the export loop (xrServer::MakeUpdatePackets), timed on 1 entity in 61 only; consecutive laps. Measure only.
+	csp_x_cal,          // an empty lap: the cost of the lap clock itself (every timed entity)
+	csp_x_gate,         // the owner / net_Ready / phantom tests (timed entities that pass them)
+	csp_x_en,           // xr_enet::enabled() of the player-body test (a strstr on Core.Params)
+	csp_x_cast,         // the smart_cast to the actor class of the player-body test
+	csp_x_rel,          // Net_Relevant() and the second xr_enet::enabled() with cast_creature_abstract()
 	csp_count
 };
 
@@ -131,6 +137,14 @@ enum ECoopSvProfCount
 	cspc_imp_body,       // objects refused by the co-op body check
 	cspc_imp_noent,      // objects with no server entity
 	cspc_imp_calls,      // Process_update calls
+	// step 1i
+	cspc_mk_ents,        // entities walked by MakeUpdatePackets (game thread)
+	cspc_mk_samp,        // of which timed (1 in 61): must equal the x_cal call count
+	cspc_mk_reach,       // entities that reach the player-body test (past owner / net_Ready / phantom)
+	cspc_mk_samp_reach,  // timed entities that reach it: must equal the x_gate / x_en / x_cast call counts
+	cspc_mk_actor,       // entities the player-body test skips
+	cspc_mk_notrel,      // entities the relevance test skips
+	cspc_mk_calls,       // MakeUpdatePackets calls
 	cspc_count
 };
 enum { COOP_CTX_ST = 1, COOP_CTX_BASE = 2, COOP_CTX_THINK = 4, COOP_CTX_WXFORM = 8, COOP_CTX_BW = 16 };

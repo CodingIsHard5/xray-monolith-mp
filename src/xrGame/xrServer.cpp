@@ -629,6 +629,32 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 	if (cull_on && !per_client) coop_gather_cull_anchors();
 	const bool cull_active = cull_on && !per_client && !m_coop_cull_anchors.empty();
 
+	// step 1i (measure only): counts for every entity, and lap timing for 1 entity in 61, as step 1g did for the import.
+	// Game thread only. Nothing below changes what the loop does: the two tests are the same expressions, evaluated in
+	// the same order, with their results held in a local so a lap can sit between.
+	struct coop_mk_counts
+	{
+		bool on;
+		u32 ents, samp, reach, samp_reach, actor, notrel;
+		explicit coop_mk_counts(bool enable) : on(enable), ents(0), samp(0), reach(0), samp_reach(0), actor(0), notrel(0) {}
+		~coop_mk_counts()
+		{
+			if (!on)
+			{
+				return;
+			}
+			coop_svprof_count(cspc_mk_ents, ents);
+			coop_svprof_count(cspc_mk_samp, samp);
+			coop_svprof_count(cspc_mk_reach, reach);
+			coop_svprof_count(cspc_mk_samp_reach, samp_reach);
+			coop_svprof_count(cspc_mk_actor, actor);
+			coop_svprof_count(cspc_mk_notrel, notrel);
+			coop_svprof_count(cspc_mk_calls, 1);
+		}
+	};
+	coop_mk_counts coop_mk(coop_svprof_on() && coop_svprof_on_game_thread());
+	static u32 s_coop_mk_n = 0;
+
 	xrS_entities::iterator I = entities.begin();
 	xrS_entities::iterator E = entities.end();
 	for (; I != E; ++I)
@@ -646,9 +672,31 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 			else                                                   nd_eligible++;
 		}
 
+		bool coop_mk_samp = false;
+		if (coop_mk.on)
+		{
+			++coop_mk.ents;
+			coop_mk_samp = (++s_coop_mk_n % 61) == 0;
+			if (coop_mk_samp)
+			{
+				++coop_mk.samp;
+			}
+		}
+		coop_svprof_lap coop_mk_lap(coop_mk_samp);
+		coop_mk_lap.mark(csp_x_cal);
+
 		if (0 == Test.owner) continue;
 		if (!Test.net_Ready) continue;
 		if (Test.s_flags.is(M_SPAWN_OBJECT_PHANTOM)) continue; // Surely: phantom
+		if (coop_mk.on)
+		{
+			++coop_mk.reach;
+			if (coop_mk_samp)
+			{
+				++coop_mk.samp_reach;
+			}
+		}
+		coop_mk_lap.mark(csp_x_gate);
 
 		// MP fork (§14 step 7 P4 D2, run 3): a PLAYER's body never belongs in the generic entity
 		// update. Two authorities were fighting over it and the server's copy always won: the
@@ -662,8 +710,15 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		// Player bodies are already replicated by the §19 M_CL_UPDATE relay — position AND
 		// health, same net_Export format — so this stream is pure redundancy for them, and
 		// removing it leaves exactly one authority over a player's body: that player.
-		if (xr_enet::enabled() && smart_cast<CSE_ALifeCreatureActor*>(&Test))
+		const bool coop_mk_en = xr_enet::enabled();
+		coop_mk_lap.mark(csp_x_en);
+		const bool coop_mk_actor = coop_mk_en && smart_cast<CSE_ALifeCreatureActor*>(&Test);
+		coop_mk_lap.mark(csp_x_cast);
+		if (coop_mk_actor)
+		{
+			++coop_mk.actor;
 			continue;
+		}
 
 		// MP fork (§19 co-op): among creatures, stock X-Ray declares ONLY the actor
 		// net-relevant (CSE_ALifeCreatureActor::Net_Relevant is the single override) —
@@ -677,8 +732,13 @@ void xrServer::MakeUpdatePackets(xrClientData* target_client)
 		// CSE_ALifeCreatureAbstract::UPDATE_Write, so just let them through here rather
 		// than changing Net_Relevant() itself (which is multiply inherited by the human /
 		// monster CSE classes and would need per-class disambiguation).
-		if (!Test.Net_Relevant() && !(xr_enet::enabled() && Test.cast_creature_abstract()))
+		const bool coop_mk_notrel = !Test.Net_Relevant() && !(xr_enet::enabled() && Test.cast_creature_abstract());
+		coop_mk_lap.mark(csp_x_rel);
+		if (coop_mk_notrel)
+		{
+			++coop_mk.notrel;
 			continue;
+		}
 
 		// §3 win #2b inc3 (per-client update packets): stream an AMBIENT creature to THIS client only if it
 		// is in the client's relevance set (i.e. actually spawned there — see coop_relevance_client_cb) or

@@ -26,7 +26,8 @@ static const char* s_names[csp_count] = {
 	"m_find", "b_lua", "t_brain", "t_move", "t_eval", "t_eval_rep", "t_lua_act", "a_alloc", "n_clsend", "n_report",
 	"w_xform", "w_calc", "w_fresh", "k_calc", "n_export", "n_send", "n_lockwait", "n_import",
 	"p_act_t", "p_act_b", "p_srch_t", "p_srch_b", "bw_b", "bw_o",
-	"i_cal", "i_lookup", "i_en", "i_cast", "i_read", "i_read1"};
+	"i_cal", "i_lookup", "i_en", "i_cast", "i_read", "i_read1",
+	"x_cal", "x_gate", "x_en", "x_cast", "x_rel"};
 static_assert(sizeof(s_names) / sizeof(s_names[0]) == csp_count, "one name per slot");
 static const int s_line2_first = csp_m_process; // slots from here on go on the second line
 
@@ -34,7 +35,8 @@ static const char* s_cnames[cspc_count] = {"find_calls", "find_len", "evals", "e
 	"w_calcs", "k_wx", "w_fresh", "exp_objs", "exp_parented", "exp_bytes", "facelog",
 	"p_upd_t", "p_upd_b", "p_pass_t", "p_pass_b", "p_search_t", "p_search_b", "p_aev_t", "p_aev_b", "p_sev_t", "p_sev_b",
 	"bw_calls", "bw_ubi",
-	"imp_objs", "imp_sz1", "imp_samp", "imp_samp_sz1", "imp_body", "imp_noent", "imp_calls"};
+	"imp_objs", "imp_sz1", "imp_samp", "imp_samp_sz1", "imp_body", "imp_noent", "imp_calls",
+	"mk_ents", "mk_samp", "mk_reach", "mk_samp_reach", "mk_actor", "mk_notrel", "mk_calls"};
 static_assert(sizeof(s_cnames) / sizeof(s_cnames[0]) == cspc_count, "one name per counter");
 
 // step 1f: the cost of one strstr(Core.Params, "-xrnet_facelog"), in picoseconds, measured three times on the game
