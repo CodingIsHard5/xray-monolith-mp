@@ -265,3 +265,13 @@ Reader gate added (COMPLETE, rc 3): each check boot needs one DONE line whose ma
 number of SPAWN1I class lines. A silent no-op, or a DONE with made 0, reads INCOMPLETE and never as coverage. No other
 reader line changes; thresholds, check arm and rules are as registered. The selftest (27/27) now removes its temp
 folder (Security's LOW). This reader change is made after an INCOMPLETE that showed no numbers, so it is not a re-score.
+
+### 9b. Smoke result (written 2026-12-05 04:51, before k3/k4)
+
+Smoke 04:49:56 to 04:50:58, rc 0, out/smoke1i_spawn.txt sha256 ed16b6575b2d339cf4c9b813d2d2020c9f35b12ff435c003a1c4a8eddf74c772.
+The spawner fired: DONE line after 42 s, **made 25, missed 4**, server alive 20 s later. All ten monsters were made
+(listed sections). Items made 15 of 19; refused with no_section: S_PDA, WP_VINT, WP_WALTH, WP_SHOTG. Five items came
+from the system.ltx lookup, not my list (S_FOOD booster_script, E_STLK army_nosorog_outfit, WP_HPSA wpn_fn57,
+WP_USP45 wpn_fnp45, WP_GROZA wpn_fn2000). No timer or check-arm line was opened.
+Guesses: DONE seen, right; alive, right; made 12 to 22, **wrong** (25: I under-guessed).
+Condition met, so k3/k4 run. "Made" is not yet "covered": covered means the class shows in both check tables.
