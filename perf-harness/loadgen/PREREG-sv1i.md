@@ -201,3 +201,10 @@ CodeRabbit:
   section 8 before the check boots. If it finds a real defect the check build is rebuilt and re-pinned first.
 
 One wording fix to section 4: "the fix branch is left unbuilt-on" should read "the fix build is never booted".
+
+## 8. CodeRabbit on the check build (added 2026-12-05 04:05, before any check boot)
+
+`perf/loadgen-1i-check` 426d9a821 against `perf/loadgen-1h-check`: review ran 04:03, rc 0, **no findings**, one file
+reviewed (`src/xrGame/xrServer.cpp`). Output `out/cr_1i_check.txt`, sha256
+286fafb9806c231cc771aeecc358ee1f0565f49506835f76f3664fe6dee055fe. The check build is not rebuilt; the pinned exe
+4c22b499 stands. Nothing from any 1i boot had been read when this was written (the measure pair was still running).
