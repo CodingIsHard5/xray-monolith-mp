@@ -49,7 +49,7 @@ lines. The mod's documents and scripts were surveyed by a Fable sub-agent; I re-
 
 - The server loads the map its save's player character stands on. One registry of "objects on the current map" is
   built from that character's position, and the map's AI data is loaded there (READ
-  `alife_graph_registry.cpp:68-93`). There is one such registry and one loaded map per program.
+  `alife_graph_registry.cpp:68-95`). There is one such registry and one loaded map per program.
 - Only objects on that map can come to life near players. The switch between asleep and awake walks only the
   current map's registry (READ `alife_update_manager.cpp:92-100`), and the code asserts that an object going awake is
   on the loaded map (READ `alife_switch_manager.cpp:171`, `:299`).
