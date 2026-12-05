@@ -7,6 +7,102 @@
 
 int g_Dump_Update_Read = 0;
 
+// perf/loadgen step 1h, check arm (-coop_imp_check only). For every object the loopback import sees, evaluate the OLD
+// and the NEW form of the co-op body check and count where they differ, in total and per class id. Pure reads: nothing
+// here writes to the entity or the packet. The registered pass is zero differences over a non-empty count.
+namespace
+{
+	struct coop_imp_chk_class
+	{
+		CLASS_ID id;
+		u32 n, creature, actor, dis;
+	};
+	const u32 coop_imp_chk_max = 96;
+	coop_imp_chk_class s_chk_class[coop_imp_chk_max];
+	u32 s_chk_classes = 0, s_chk_overflow = 0;
+	u32 s_chk_objs = 0, s_chk_noent = 0, s_chk_packets = 0;
+	u32 s_chk_dis_en = 0, s_chk_dis_cast = 0, s_chk_dis_body = 0, s_chk_body_yes = 0;
+
+	void coop_imp_chk_note(CSE_Abstract* E, bool hoisted_en, IClient* server_client)
+	{
+		++s_chk_objs;
+		const bool en_old = xr_enet::enabled();
+		const bool actor_old = !!smart_cast<CSE_ALifeCreatureActor*>(E);
+		const bool creature = !!E->cast_creature_abstract();
+		const bool actor_new = E->cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(E);
+		const bool body_old = en_old
+			&& (E->m_coop_orphaned || (smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner && E->owner != server_client));
+		const bool body_new = hoisted_en
+			&& (E->m_coop_orphaned
+				|| (E->cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner
+					&& E->owner != server_client));
+		const bool dis = actor_old != actor_new;
+		if (en_old != hoisted_en)
+		{
+			++s_chk_dis_en;
+		}
+		if (dis)
+		{
+			++s_chk_dis_cast;
+		}
+		if (body_old != body_new)
+		{
+			++s_chk_dis_body;
+		}
+		if (body_old)
+		{
+			++s_chk_body_yes;
+		}
+		u32 i = 0;
+		for (; i < s_chk_classes; ++i)
+		{
+			if (s_chk_class[i].id == E->m_tClassID)
+			{
+				break;
+			}
+		}
+		if (i == s_chk_classes)
+		{
+			if (s_chk_classes == coop_imp_chk_max)
+			{
+				++s_chk_overflow;
+				return;
+			}
+			s_chk_class[i].id = E->m_tClassID;
+			s_chk_class[i].n = s_chk_class[i].creature = s_chk_class[i].actor = s_chk_class[i].dis = 0;
+			++s_chk_classes;
+		}
+		++s_chk_class[i].n;
+		if (creature)
+		{
+			++s_chk_class[i].creature;
+		}
+		if (actor_old)
+		{
+			++s_chk_class[i].actor;
+		}
+		if (dis)
+		{
+			++s_chk_class[i].dis;
+		}
+	}
+
+	// Cumulative totals, so the last block in the log is the whole boot up to that packet.
+	void coop_imp_chk_print()
+	{
+		Msg("COOP_IMPCHK: packets=%u objs=%u noent=%u body_yes=%u dis_en=%u dis_cast=%u dis_body=%u classes=%u overflow=%u",
+			s_chk_packets, s_chk_objs, s_chk_noent, s_chk_body_yes, s_chk_dis_en, s_chk_dis_cast, s_chk_dis_body,
+			s_chk_classes, s_chk_overflow);
+		for (u32 i = 0; i < s_chk_classes; ++i)
+		{
+			string16 tmp;
+			CLSID2TEXT(s_chk_class[i].id, tmp);
+			Msg("COOP_IMPCHK_CLASS: packets=%u id=[%s] n=%u creature=%u actor=%u dis=%u", s_chk_packets, tmp,
+				s_chk_class[i].n, s_chk_class[i].creature, s_chk_class[i].actor, s_chk_class[i].dis);
+		}
+	}
+}
+
 void xrServer::Process_update(NET_Packet& P, ClientID sender)
 {
 	xrClientData* CL = ID_to_client(sender);
@@ -23,6 +119,15 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 	const bool coop_prof = coop_svprof_on() && coop_svprof_on_game_thread();
 	static u32 s_coop_imp_n = 0;
 	u32 coop_objs = 0, coop_sz1 = 0, coop_samp_n = 0, coop_samp_sz1 = 0, coop_body = 0, coop_noent = 0;
+	// step 1h, fix A1: the co-op transport switch is read once per packet, not once per object. It is a search of the
+	// command line, which is only written during start-up and between benchmark runs, never while a level is running.
+	const bool coop_udp = xr_enet::enabled();
+	static int s_coop_imp_check = -1;
+	if (s_coop_imp_check < 0)
+	{
+		s_coop_imp_check = strstr(Core.Params, "-coop_imp_check") ? 1 : 0;
+	}
+	const bool coop_check = s_coop_imp_check == 1;
 	// while has information
 	while (!P.r_eof())
 	{
@@ -76,11 +181,34 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 		// owner walked to. The player's M_CL_UPDATE is the co-op authority for their own body
 		// (§15) — the server's own copy of it must not compete. Same principle as keeping player
 		// actors out of the outgoing update stream, applied to the incoming writeback.
-		const bool coop_en = E && xr_enet::enabled();
+		const bool coop_en = E && coop_udp;
 		coop_lap.mark(csp_i_en);
-		const bool coop_player_body = coop_en
-			&& (E->m_coop_orphaned
-				|| (smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner && E->owner != GetServerClient()));
+		bool coop_player_body;
+		if (coop_check)
+		{
+			// check arm: the OLD expression decides, exactly as before step 1h; the comparison only counts.
+			coop_player_body = E && xr_enet::enabled()
+				&& (E->m_coop_orphaned
+					|| (smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner && E->owner != GetServerClient()));
+			if (E)
+			{
+				coop_imp_chk_note(E, coop_udp, GetServerClient());
+			}
+			else
+			{
+				++s_chk_noent;
+			}
+		}
+		else
+		{
+			// step 1h, fix A2: ask the one-virtual-call question "is this a creature at all?" before the costly
+			// type test. An actor is a creature (CSE_ALifeCreatureActor derives from CSE_ALifeCreatureAbstract, the
+			// only class that overrides cast_creature_abstract), so the answer for every object is unchanged.
+			coop_player_body = coop_en
+				&& (E->m_coop_orphaned
+					|| (E->cast_creature_abstract() && smart_cast<CSE_ALifeCreatureActor*>(E) && E->owner
+						&& E->owner != GetServerClient()));
+		}
 		coop_lap.mark(csp_i_cast);
 		if (coop_player_body)
 		{
@@ -135,6 +263,13 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 		coop_svprof_count(cspc_imp_body, coop_body);
 		coop_svprof_count(cspc_imp_noent, coop_noent);
 		coop_svprof_count(cspc_imp_calls, 1);
+	}
+	if (coop_check)
+	{
+		if ((++s_chk_packets % 2048) == 0)
+		{
+			coop_imp_chk_print();
+		}
 	}
 #ifndef MASTER_GOLD
 	if (g_Dump_Update_Read) Msg("-------------------- ");
