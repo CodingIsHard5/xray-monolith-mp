@@ -490,7 +490,11 @@ void game_sv_Single::Create(shared_str& options)
 		coop_mark_dirty();
 
 		const IGame_Persistent::params& gp = g_pGamePersistent->m_game_params;
-		if (!xr_strcmp(gp.m_new_or_load, "load"))
+		// MP fork (EnginePerf 2026-12-08, bindings diag bt1): after an in-session M_LOAD_GAME (group travel) the
+		// reconnect restarts A-Life from its own command line "<save>/single/alife", which has no 4th token, so
+		// m_new_or_load is EMPTY; A-Life still loads the save (CALifeSimulator: anything but "new" loads), but the
+		// old test for exactly "load" skipped the bindings and every player got a fresh body. Same rule as A-Life.
+		if (xr_strcmp(gp.m_new_or_load, "new"))
 			coop_load_bindings(gp.m_game_or_spawn);
 	}
 
