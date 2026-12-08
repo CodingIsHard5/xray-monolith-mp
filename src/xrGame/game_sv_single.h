@@ -112,6 +112,7 @@ private:
 		Fvector  pos;
 		Fvector  ang;
 		u32      t_ms;    // Device.dwTimeGlobal when received
+		bool     from_exit = false;   // made by coop_travel_exit_scan from the server's own exit (dropped when the body leaves)
 	};
 	xr_vector<coop_travel_req> m_coop_travel;
 	u32  m_coop_travel_said = 0;
@@ -120,6 +121,7 @@ public:
 	void coop_travel_request(NET_Packet& P, ClientID sender);   // game thread (OnDelayedMessage)
 private:
 	void coop_travel_tick();                                    // game thread (Update)
+	void coop_travel_exit_scan();                               // game thread (coop_travel_tick), 2 Hz
 	void coop_travel_go();
 	u32  m_coop_autosave_interval_ms;             // 0 = disabled; else save period
 	u32  m_coop_autosave_last;                    // Device.dwTimeGlobal of last save (0 = never)

@@ -8194,9 +8194,128 @@ void game_sv_Single::coop_travel_request(NET_Packet& P, ClientID sender)
 	m_coop_travel_said = 0;   // say the count on the next tick
 }
 
+// MP fork (design 0, D0r2 finding F1, EnginePerf 2026-12-08): THE SERVER'S OWN EXITS DECIDE WHO IS AT AN EXIT.
+// D0r2 pos1: a client's request beat its own position update and was refused; when the position did arrive, the
+// server's own level changer touched the body and sent a LOCAL M_CHANGE_LEVEL, which took the stock single-player
+// change_level (save + reload of the same map, 35 times, because the saved body stood in the exit). Under the switch
+// CLevelChanger::feel_touch_new no longer does that on the dedicated server; instead this scan records a request for
+// each player whose body is inside an enabled exit, attributed to the client whose owner entity IS that body.
+// A body counts only once its player has placed it: at least one client update received and the server object within
+// COOP_TRAVEL_EXIT_SLACK_M of the player's last reported position. A body loaded from a save (or freshly spawned) that
+// happens to stand in an exit therefore does not count until its player drives it. Off: never called.
+bool coop_group_travel_switch_on()
+{
+	static const bool on = strstr(Core.Params, "-coop_group_travel") != nullptr;
+	return on;
+}
+
+void game_sv_Single::coop_travel_exit_scan()
+{
+	if (!coop_group_travel_switch_on() || m_coop_travel_busy || !m_server || !g_pGameLevel || !ai().get_alife())
+		return;
+	static u32 s_next = 0;
+	if (Device.dwTimeGlobal < s_next)
+		return;
+	s_next = Device.dwTimeGlobal + 500;
+	struct scan
+	{
+		game_sv_Single* self;
+		void operator()(IClient* client)
+		{
+			xrClientData* const CL = static_cast<xrClientData*>(client);
+			if (CL == self->m_server->GetServerClient() || !CL->owner)
+				return;
+			CActor* const body = smart_cast<CActor*>(Level().Objects.net_Find(CL->owner->ID));
+			if (!body || !body->g_Alive())
+				return;
+			CLevelChanger* door = nullptr;
+			for (CLevelChanger* lc : g_lchangers)
+				if (lc && lc->IsLevelChangerEnabled() && lc->feel_touch_contact(body))
+				{
+					door = lc;
+					break;
+				}
+			// placed by its player? (the same seq-consistent snapshot read as the position feed)
+			bool placed = false;
+			float gap = -1.f;
+			if (door && CL->m_coop_cl_update_count > 0)
+			{
+				for (int tries = 0; tries < 8; ++tries)
+				{
+					const LONG s1 = CL->m_coop_pose_seq;
+					if (s1 == 0 || (s1 & 1))
+						continue;
+					const Fvector pos = CL->m_coop_pose_pos;
+					if (s1 != CL->m_coop_pose_seq)
+						continue;
+					if (_valid(pos))
+					{
+						gap = pos.distance_to(body->Position());
+						placed = gap <= COOP_TRAVEL_EXIT_SLACK_M;
+					}
+					break;
+				}
+			}
+			LPCSTR who = coop_player_name(CL);
+			coop_travel_req* mine = nullptr;
+			u32 mine_i = 0;
+			for (u32 i = 0; i < self->m_coop_travel.size(); ++i)
+				if (self->m_coop_travel[i].client == CL->ID)
+				{
+					mine = &self->m_coop_travel[i];
+					mine_i = i;
+				}
+			if (!door || !placed)
+			{
+				if (door)
+				{
+					static u32 s_said = 0;
+					if (++s_said <= 20 || (s_said % 100) == 0)
+						Msg("- COOP(travel): body %u of '%s' is inside exit %u but not yet placed by its player (updates %u, "
+						    "gap %.1f m); not counted", u32(body->ID()), who ? who : "<unnamed>", u32(door->ID()),
+						    u32(CL->m_coop_cl_update_count), gap);
+				}
+				if (mine && mine->from_exit)
+				{
+					Msg("- COOP(travel): '%s' (client 0x%08x) left the exit; request dropped", who ? who : "<unnamed>",
+					    CL->ID.value());
+					self->m_coop_travel.erase(self->m_coop_travel.begin() + mine_i);
+					self->m_coop_travel_said = 0;
+				}
+				return;
+			}
+			coop_travel_req r;
+			r.client = CL->ID;
+			r.gv = door->coop_dest_gv();
+			r.lv = door->coop_dest_lv();
+			r.pos = door->coop_dest_pos();
+			r.ang = door->coop_dest_ang();
+			r.t_ms = Device.dwTimeGlobal;
+			r.from_exit = true;
+			if (mine && mine->from_exit && mine->gv == r.gv)
+			{
+				mine->t_ms = r.t_ms;   // still standing in it: renewed silently
+				return;
+			}
+			if (mine)
+				*mine = r;
+			else
+				self->m_coop_travel.push_back(r);
+			Msg("- COOP(travel): '%s' (client 0x%08x) body %u is in the server's exit %u to %s (game vertex %u)",
+			    who ? who : "<unnamed>", CL->ID.value(), u32(body->ID()), u32(door->ID()),
+			    coop_travel_level_name(r.gv), u32(r.gv));
+			self->m_coop_travel_said = 0;
+		}
+	};
+	scan sc;
+	sc.self = this;
+	m_server->ForEachClientDo(sc);
+}
+
 void game_sv_Single::coop_travel_tick()
 {
 	coop_travel_list_exits();
+	coop_travel_exit_scan();
 	if (m_coop_travel.empty() || m_coop_travel_busy || !ai().get_alife())
 		return;
 	const u32 now = Device.dwTimeGlobal;

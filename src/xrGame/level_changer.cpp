@@ -21,6 +21,7 @@
 #include "../xrengine/xr_collide_form.h"
 
 xr_vector<CLevelChanger*> g_lchangers;
+bool coop_group_travel_switch_on();   // MP fork (design 0): game_sv_single.cpp
 
 CLevelChanger::~CLevelChanger()
 {
@@ -124,6 +125,15 @@ void CLevelChanger::feel_touch_new(CObject* tpObject)
 	VERIFY(l_tpActor);
 	if (!l_tpActor->g_Alive())
 		return;
+
+	// MP fork (design 0, D0r2 finding F1, EnginePerf 2026-12-08): with -coop_group_travel on the dedicated server, an
+	// exit touch never runs the stock local change_level (it saved and reloaded the same map in a loop). The server's
+	// exits are read by game_sv_Single::coop_travel_exit_scan instead. Switch off, or not the dedicated server: stock.
+	if (g_dedicated_server && coop_group_travel_switch_on())
+	{
+		m_entrance_time = Device.fTimeGlobal;
+		return;
+	}
 
 	if (m_bSilentMode)
 	{
