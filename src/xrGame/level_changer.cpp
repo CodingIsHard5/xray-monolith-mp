@@ -125,6 +125,29 @@ void CLevelChanger::feel_touch_new(CObject* tpObject)
 	if (!l_tpActor->g_Alive())
 		return;
 
+	// MP fork (co-op, 2026-12-08): on the dedicated server every actor is a remote player's body, and the server has
+	// no player of its own. The stock silent exit below sends a LOCAL M_CHANGE_LEVEL, which the server takes through
+	// game->change_level: the single-player change that saves "player - autosave" and reloads the map. Every player is
+	// disconnected, the reload puts the body back in the same exit, and it repeats (scratch: 15 map starts in 130 s).
+	// A remote player's own M_CHANGE_LEVEL is already refused (security H-1), so on the dedicated server a silent exit
+	// now does nothing. Single player and a listen server's host are unchanged. -coop_silent_exit_stock restores stock.
+	if (m_bSilentMode && g_dedicated_server)
+	{
+		static int s_stock = -1;
+		if (s_stock < 0)
+			s_stock = strstr(Core.Params, "-coop_silent_exit_stock") ? 1 : 0;
+		if (!s_stock)
+		{
+			static u32 s_seen = 0;
+			++s_seen;
+			if (s_seen <= 20 || (s_seen % 100) == 0)
+				Msg("- COOP(exit): body %u entered silent exit '%s' to game vertex %u; ignored on the dedicated server (seen %u)",
+				    l_tpActor->ID(), cName().c_str(), m_game_vertex_id, s_seen);
+			m_entrance_time = Device.fTimeGlobal;
+			return;
+		}
+	}
+
 	if (m_bSilentMode)
 	{
 		NET_Packet p;
