@@ -45,7 +45,10 @@ void CLevel::remove_objects()
 		}
 
 		if (OnClient())
+		{
+			Msg("- RIG3: client teardown reached ClearAllObjects"); // REPRO BUILD ONLY: log, nothing else
 			ClearAllObjects();
+		}
 
 		for (int i = 0; i < 20; ++i)
 		{
