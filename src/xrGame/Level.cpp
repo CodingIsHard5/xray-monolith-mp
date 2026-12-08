@@ -1579,6 +1579,7 @@ void CLevel::OnFrame()
 		ClientReceive();
 		Device.Statistic->netClient1.End();
 	}
+	coop_session_terminate_poll();
 
 	// MP fork (§3/§4 decision replication): fire any scheduled server decisions whose
 	// exec_tick has now arrived on our shared clock. No-op (empty queue) on the server.
@@ -2374,18 +2375,35 @@ void CLevel::OnAlifeSimulatorLoaded()
 
 void CLevel::OnSessionTerminate(LPCSTR reason)
 {
-	// Co-op (design 0): this runs on the enet pump thread. After M_LOAD_GAME / M_CHANGE_LEVEL the client has queued
-	// its own reconnect (MakeReconnect: KERNEL:disconnect, then KERNEL:start), so the old connection closing is
-	// expected and must not touch the UI. A headless client has no main menu at all (MainMenu() is null).
+	// Co-op (design 0): this runs on the enet pump thread (xr_enet_transport.cpp). It must not take the engine event
+	// lock: the main thread holds that lock while it runs the reconnect handlers (net_Stop, then a level load), and
+	// client_transport::stop() waits only 500 ms for this thread before freeing the connection. So record only; the
+	// main thread acts on it in coop_session_terminate_poll(). The first reason is kept.
+	if (InterlockedCompareExchange(&m_session_term_flag, 2, 0) != 0)
+		return;
+	xr_strcpy(m_session_term_reason, reason ? reason : "");
+	InterlockedExchange(&m_session_term_flag, 1);
+}
+
+void CLevel::coop_session_terminate_poll()
+{
+	// Main thread, once per frame, after ClientReceive(). Stock behaviour (the main menu's session-terminated dialog)
+	// is kept for a real connection loss; it is now shown from the main thread instead of the network thread.
+	if (InterlockedCompareExchange(&m_session_term_flag, 3, 1) != 1)
+		return;
+	LPCSTR const reason = m_session_term_reason;
+	// After M_LOAD_GAME / M_CHANGE_LEVEL the client has queued its own reconnect (MakeReconnect: KERNEL:disconnect,
+	// then KERNEL:start), so the old connection closing is expected and must not touch the UI.
 	if (Engine.Event.Peek("KERNEL:start") || Engine.Event.Peek("KERNEL:disconnect"))
 	{
-		Msg("- COOP(travel-cl): connection closed while a reconnect is queued (%s); expected, ignored", reason ? reason : "");
+		Msg("- COOP(travel-cl): connection closed while a reconnect is queued (%s); expected, ignored", reason);
 		return;
 	}
 	CMainMenu* const mm = MainMenu();
 	if (!mm)
 	{
-		Msg("! session terminated (no main menu): %s", reason ? reason : "");
+		// A headless client has no main menu at all.
+		Msg("! session terminated (no main menu): %s", reason);
 		return;
 	}
 	mm->OnSessionTerminate(reason);

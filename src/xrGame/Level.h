@@ -155,6 +155,11 @@ private:
 	bool m_bConnectResultReceived;
 	bool m_bConnectResult;
 	xr_string m_sConnectResult;
+	// Co-op (design 0): OnSessionTerminate may run on the enet pump thread; it only records here, and
+	// coop_session_terminate_poll() handles it on the main thread (see Level.cpp). 0 none, 2 writing, 1 recorded, 3 handled.
+	volatile LONG m_session_term_flag = 0;
+	string256 m_session_term_reason = {};
+	void coop_session_terminate_poll();
 
 public:
 	void OnGameSpyChallenge(NET_Packet* P);
