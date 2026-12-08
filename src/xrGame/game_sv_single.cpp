@@ -8080,7 +8080,7 @@ static void coop_travel_list_exits()
 {
 	static const bool on = strstr(Core.Params, "-coop_group_travel") != nullptr;
 	static shared_str said_for;
-	if (!on || !g_pGameLevel || said_for == Level().name())
+	if (!on || !g_pGameLevel || !ai().get_game_graph() || said_for == Level().name())
 		return;
 	said_for = Level().name();
 	Msg("- COOP(travel): %u exits on %s", u32(g_lchangers.size()), *said_for);
@@ -8092,8 +8092,7 @@ static void coop_travel_list_exits()
 		lc->Center(c);
 		Msg("- COOP(travel): exit id %u at %.2f %.2f %.2f r %.1f %s -> game vertex %u (%s) lv %u",
 		    u32(lc->ID()), c.x, c.y, c.z, lc->Radius(), lc->IsLevelChangerEnabled() ? "enabled" : "DISABLED",
-		    u32(lc->coop_dest_gv()), ai().game_graph().valid_vertex_id(lc->coop_dest_gv()) ?
-		    coop_travel_level_name(lc->coop_dest_gv()) : "?", lc->coop_dest_lv());
+		    u32(lc->coop_dest_gv()), coop_travel_level_name(lc->coop_dest_gv()), lc->coop_dest_lv());
 	}
 }
 
