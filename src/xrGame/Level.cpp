@@ -2374,7 +2374,21 @@ void CLevel::OnAlifeSimulatorLoaded()
 
 void CLevel::OnSessionTerminate(LPCSTR reason)
 {
-	MainMenu()->OnSessionTerminate(reason);
+	// Co-op (design 0): this runs on the enet pump thread. After M_LOAD_GAME / M_CHANGE_LEVEL the client has queued
+	// its own reconnect (MakeReconnect: KERNEL:disconnect, then KERNEL:start), so the old connection closing is
+	// expected and must not touch the UI. A headless client has no main menu at all (MainMenu() is null).
+	if (Engine.Event.Peek("KERNEL:start") || Engine.Event.Peek("KERNEL:disconnect"))
+	{
+		Msg("- COOP(travel-cl): connection closed while a reconnect is queued (%s); expected, ignored", reason ? reason : "");
+		return;
+	}
+	CMainMenu* const mm = MainMenu();
+	if (!mm)
+	{
+		Msg("! session terminated (no main menu): %s", reason ? reason : "");
+		return;
+	}
+	mm->OnSessionTerminate(reason);
 }
 
 u32 GameID()
