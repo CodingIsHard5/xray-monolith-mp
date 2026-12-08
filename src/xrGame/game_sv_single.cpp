@@ -490,6 +490,9 @@ void game_sv_Single::Create(shared_str& options)
 		coop_mark_dirty();
 
 		const IGame_Persistent::params& gp = g_pGamePersistent->m_game_params;
+		// REPRO BUILD ONLY (EnginePerf bindings diag 2026-12-08): log only.
+		Msg("- COOP(bindings-diag): Create: new_or_load='%s' game_or_spawn='%s' alife_cmd='%s'", gp.m_new_or_load, gp.m_game_or_spawn,
+		    alife().server_command_line() ? alife().server_command_line()->c_str() : "<null>");
 		if (!xr_strcmp(gp.m_new_or_load, "load"))
 			coop_load_bindings(gp.m_game_or_spawn);
 	}
@@ -1897,7 +1900,10 @@ static bool coop_read_stringZ(IReader* reader, shared_str& out)
 void game_sv_Single::coop_load_bindings(LPCSTR save_name)
 {
 	if (!save_name || !xr_strlen(save_name) || !ai().get_alife())
+	{
+		Msg("- COOP(bindings-diag): load skipped: save_name='%s' alife=%d", save_name ? save_name : "<null>", ai().get_alife() ? 1 : 0); // REPRO BUILD ONLY
 		return;
+	}
 
 	string_path fname, path;
 	strconcat(sizeof(fname), fname, save_name, ".coop");
