@@ -702,7 +702,9 @@ void CMainMenu::OnSessionTerminate(LPCSTR reason)
 {
 	// MP fork: a headless/dedicated build has no error dialogs; the
 	// session-terminate UI would deref a null CUIMessageBox
-	if (!m_pMB_ErrDlgs[SessionTerminate])
+	// MP fork (EnginePerf 2026-12-08, READING-freeze-guarded-STACKS): a client without UI never fills m_pMB_ErrDlgs,
+	// so the check below indexed an empty vector (null + 0x78) on the network thread. Check the size first.
+	if (m_pMB_ErrDlgs.size() <= SessionTerminate || !m_pMB_ErrDlgs[SessionTerminate])
 	{
 		Msg("! session terminated (no UI): %s", reason ? reason : "");
 		return;
