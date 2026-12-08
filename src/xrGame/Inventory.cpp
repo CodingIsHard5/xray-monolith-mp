@@ -360,10 +360,16 @@ bool CInventory::DropItem(CGameObject* pObj, bool just_before_destroy, bool dont
 	};
 	if (smart_cast<CWeapon*>(pObj))
 	{
-		Fvector dir = Actor()->Direction();
-		dir.y = sin(-45.f * PI / 180.f);
-		dir.normalize();
-		smart_cast<CWeapon*>(pObj)->SetActivationSpeedOverride(dir.mul(7));
+		// MP fork (EnginePerf 2026-12-08, READING-freeze-guarded gh1): a co-op client's level teardown (ClearAllObjects ->
+		// GE_OWNERSHIP_REJECT) drops traders' weapons after the local actor is gone, and Actor() is then null. Skip only
+		// the throw-speed override in that case; with an actor this is the stock code.
+		if (Actor())
+		{
+			Fvector dir = Actor()->Direction();
+			dir.y = sin(-45.f * PI / 180.f);
+			dir.normalize();
+			smart_cast<CWeapon*>(pObj)->SetActivationSpeedOverride(dir.mul(7));
+		}
 		pObj->H_SetParent(nullptr, dont_create_shell);
 	}
 	else
