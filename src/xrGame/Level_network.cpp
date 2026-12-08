@@ -44,8 +44,15 @@ void CLevel::remove_objects()
 			Server->SLS_Clear();
 		}
 
+		// MP fork (design 0, D0r2 finding F3, EnginePerf 2026-12-08): both D0r2 clients stopped inside this function
+		// with no line after "net_Stop: remove_objects". Log only, one line per call, to name the call that does not
+		// return. At most 5 passes x 20 rounds; it runs only while a level is being torn down.
+		Msg("- COOP(stop): ro pass %d: %u objects", 6 - loop, u32(Objects.o_count()));
 		if (OnClient())
+		{
 			ClearAllObjects();
+			Msg("- COOP(stop): ro ClearAllObjects done");
+		}
 
 		for (int i = 0; i < 20; ++i)
 		{
@@ -55,8 +62,11 @@ void CLevel::remove_objects()
 			// we need it since we do updates for checking network messages
 			++(Device.dwFrame);
 			psDeviceFlags.set(rsDisableObjectsAsCrows,TRUE);
+			Msg("- COOP(stop): ro %d ClientReceive", i);
 			ClientReceive();
+			Msg("- COOP(stop): ro %d ProcessGameEvents", i);
 			ProcessGameEvents();
+			Msg("- COOP(stop): ro %d Objects.Update", i);
 			Objects.Update(false);
 #ifdef DEBUG
 			Msg						("Update objects list...");
@@ -73,6 +83,7 @@ void CLevel::remove_objects()
 		}
 	}
 
+	Msg("- COOP(stop): ro loop done, %u objects; clearing managers", u32(Objects.o_count()));
 	BulletManager().Clear();
 	ph_commander().clear();
 	ph_commander_scripts().clear();
@@ -84,9 +95,13 @@ void CLevel::remove_objects()
 	g_b_ClearGameCaptions = true;
 
 	if (!g_dedicated_server)
+	{
+		Msg("- COOP(stop): ro script garbage");
 		ai().script_engine().collect_all_garbage();
+	}
 
 	stalker_animation_data_storage().clear();
+	Msg("- COOP(stop): ro models_Clear");
 
 	VERIFY(Render);
 	Render->models_Clear(FALSE);
@@ -106,7 +121,9 @@ void CLevel::remove_objects()
 		client_spawn_manager().clear();
 	}
 
+	Msg("- COOP(stop): ro destroy_particles");
 	g_pGamePersistent->destroy_particles(false);
+	Msg("- COOP(stop): ro done");
 
 	//.	xr_delete									(m_seniority_hierarchy_holder);
 	//.	m_seniority_hierarchy_holder				= xr_new<CSeniorityHierarchyHolder>();
