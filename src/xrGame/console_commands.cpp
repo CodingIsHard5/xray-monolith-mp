@@ -518,11 +518,23 @@ public:
 			u32 lv = 0;
 			Fvector v;
 			v.set(0.f, 0.f, 0.f);
+			// MP fork (design 0 test, EnginePerf 2026-12-07): an optional "gv,lv,x,y,z" names a real exit destination,
+			// the fields a level changer writes; without it the packet is the H-1 test's zero packet, as before.
+			unsigned a_gv = 0, a_lv = 0;
+			float a_x = 0.f, a_y = 0.f, a_z = 0.f;
+			if (arg[0] && 5 == sscanf(arg, "%u,%u,%f,%f,%f", &a_gv, &a_lv, &a_x, &a_y, &a_z))
+			{
+				gv = u16(a_gv);
+				lv = a_lv;
+				v.set(a_x, a_y, a_z);
+			}
+			Fvector ang;
+			ang.set(0.f, 0.f, 0.f);
 			P.w_begin(M_CHANGE_LEVEL);
 			P.w(&gv, sizeof(gv));
 			P.w(&lv, sizeof(lv));
 			P.w_vec3(v);
-			P.w_vec3(v);
+			P.w_vec3(ang);
 		}
 		else if (0 == xr_strcmp(kind, "savepacket"))
 		{

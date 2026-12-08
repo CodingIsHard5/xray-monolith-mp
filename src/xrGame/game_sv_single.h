@@ -97,6 +97,28 @@ private:
 	// world and must snapshot it to disk on its own — no client, no console, no live actor.
 	// coop_autosave() drives the existing atomic ALife save directly (prepare + save).
 	void coop_autosave();                         // server-authoritative atomic world save
+
+	// MP fork (design 0, EnginePerf 2026-12-07): THE GROUP TRAVELS TOGETHER. -coop_group_travel, default OFF.
+	// A remote player's M_CHANGE_LEVEL (a level changer's exit) is recorded as a request, on the game thread. When every
+	// living connected player has a request younger than 60 s for the SAME map, coop_travel_go moves every one of those
+	// bodies to its own requested exit point, saves the world through coop_autosave (Lua-free, writes the binding
+	// sidecar), and reloads it with the stock M_LOAD_GAME broadcast, so every client, the server's own included,
+	// reconnects into the new map. Off: the H-1 refusal, unchanged.
+	struct coop_travel_req
+	{
+		ClientID client;
+		u16      gv;      // GameGraph::_GRAPH_ID of the exit's destination
+		u32      lv;      // level vertex on the destination map
+		Fvector  pos;
+		Fvector  ang;
+		u32      t_ms;    // Device.dwTimeGlobal when received
+	};
+	xr_vector<coop_travel_req> m_coop_travel;
+	u32  m_coop_travel_said = 0;
+	bool m_coop_travel_busy = false;
+	void coop_travel_request(NET_Packet& P, ClientID sender);   // game thread (OnDelayedMessage)
+	void coop_travel_tick();                                    // game thread (Update)
+	void coop_travel_go();
 	u32  m_coop_autosave_interval_ms;             // 0 = disabled; else save period
 	u32  m_coop_autosave_last;                    // Device.dwTimeGlobal of last save (0 = never)
 	bool m_coop_autosave_init;                    // one-shot flag parse

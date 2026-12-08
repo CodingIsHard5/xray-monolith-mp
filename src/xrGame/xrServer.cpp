@@ -1068,6 +1068,13 @@ u32 xrServer::OnDelayedMessage(NET_Packet& P, ClientID sender) // Non-Zero means
 			coop_run_request(P, sender);
 		}
 		break;
+	case M_CHANGE_LEVEL:   // design 0 (-coop_group_travel): queued above only when the switch is on and the sender is remote
+		{
+			game_sv_Single* gs = smart_cast<game_sv_Single*>(game);
+			if (gs)
+				gs->coop_travel_request(P, sender);
+		}
+		break;
 	case M_XRNET_COOP_SOUND:   // §3.4 hearing fix (B): delivery touches the spatial database and AI objects, so the game thread
 		{
 			coop_run_sound(P, sender);
@@ -1518,6 +1525,15 @@ static bool coop_h1_say(u32& seen)
 	return (seen <= 20) || (seen % 100) == 0;
 }
 
+// MP fork (design 0, EnginePerf 2026-12-07): the group-travel switch, read once. Default OFF = stock co-op behaviour.
+static bool coop_group_travel_on()
+{
+	static int s_on = -1;
+	if (s_on < 0)
+		s_on = strstr(Core.Params, "-coop_group_travel") ? 1 : 0;
+	return s_on == 1;
+}
+
 bool xrServer::coop_h1_refuse(ClientID sender, LPCSTR what)
 {
 	if (!(m_enet && m_enet->running() && m_enet->owns(sender.value())))
@@ -1917,6 +1933,15 @@ u32 xrServer::OnMessage(NET_Packet& P, ClientID sender) // Non-Zero means broadc
 		break;
 	case M_CHANGE_LEVEL:
 		{
+			// MP fork (design 0, EnginePerf 2026-12-07): -coop_group_travel, default OFF. A remote player's exit request is
+			// recorded, not executed: the map changes only when every living player has asked for the same map (see
+			// game_sv_Single::coop_travel_tick). Deferred to the game thread like the dialogue action: recording and the
+			// later save walk CSEs the game thread mutates. Off: the H-1 refusal below, unchanged.
+			if (coop_group_travel_on() && m_enet && m_enet->running() && m_enet->owns(sender.value()))
+			{
+				AddDelayedPacket(P, sender);
+				break;
+			}
 			if (coop_h1_refuse(sender, "M_CHANGE_LEVEL"))
 				break;
 			if (game->change_level(P, sender))

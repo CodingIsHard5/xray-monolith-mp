@@ -5205,6 +5205,7 @@ void game_sv_Single::coop_quest6_probe_call(LPCSTR phase, u16 world_id, u16 play
 void game_sv_Single::Update()
 {
 	inherited::Update();
+	coop_travel_tick();   // MP fork (design 0): no-op unless -coop_group_travel queued a request
 	// MP fork §5g — big-allocation tracing. Armed once from `-coop_bigalloc <MB>`, then ticked here
 	// so the ring is printed from a normal frame rather than from inside the allocator (a logger
 	// that allocates, called by the allocator, is unbounded recursion). Disarmed by default and one
@@ -8051,4 +8052,230 @@ void game_sv_Single::restart_simulator(LPCSTR saved_game_name)
 	g_pGamePersistent->LoadTitle();
 	Device.PreCache(60, true, true);
 	pApp->LoadEnd();
+}
+
+// =====================================================================================================================
+// MP fork (design 0, EnginePerf 2026-12-07): THE GROUP TRAVELS TOGETHER. -coop_group_travel, default OFF.
+// Plan: StalkerGameEngine wt-render-split/perf-harness/loadgen/PLAN-server-per-map.md section 3, "Design 0".
+// Why not the stock change_level body: it runs Level().ClientSave(), the per-object Lua save path that coop_autosave
+// avoids on purpose (it corrupts the LuaJIT VM on this server), it moves only graph().actor(), which here is "whoever
+// spawned last", and it writes no binding sidecar, so returning players would not get their own bodies back.
+// =====================================================================================================================
+
+static const u32 COOP_TRAVEL_MAX_AGE_MS = 60000;   // a request older than this no longer counts as "at the exit"
+static const u32 COOP_TRAVEL_SAY_MS = 5000;        // how often the waiting count is logged
+
+static LPCSTR coop_travel_level_name(u16 gv)
+{
+	if (!ai().get_game_graph() || !ai().game_graph().valid_vertex_id(gv))
+		return "<invalid vertex>";
+	return *ai().game_graph().header().level(ai().game_graph().vertex(gv)->level_id()).name();
+}
+
+void game_sv_Single::coop_travel_request(NET_Packet& P, ClientID sender)
+{
+	if (!ai().get_alife() || m_coop_travel_busy)
+		return;
+	coop_travel_req r;
+	r.client = sender;
+	P.r(&r.gv, sizeof(r.gv));
+	P.r(&r.lv, sizeof(r.lv));
+	P.r_vec3(r.pos);
+	P.r_vec3(r.ang);
+	r.t_ms = Device.dwTimeGlobal;
+	if (!ai().game_graph().valid_vertex_id(r.gv))
+	{
+		Msg("! COOP(travel): request from client 0x%08x names game vertex %u, which does not exist; ignored",
+		    sender.value(), u32(r.gv));
+		return;
+	}
+	xrClientData* CL = m_server->ID_to_client(sender);
+	LPCSTR who = coop_player_name(CL);
+	bool replaced = false;
+	for (coop_travel_req& q : m_coop_travel)
+	{
+		if (q.client == sender)
+		{
+			q = r;
+			replaced = true;
+		}
+	}
+	if (!replaced)
+		m_coop_travel.push_back(r);
+	Msg("- COOP(travel): '%s' (client 0x%08x) is at an exit to %s (game vertex %u)%s",
+	    who ? who : "<unnamed>", sender.value(), coop_travel_level_name(r.gv), u32(r.gv), replaced ? " [renewed]" : "");
+	m_coop_travel_said = 0;   // say the count on the next tick
+}
+
+void game_sv_Single::coop_travel_tick()
+{
+	if (m_coop_travel.empty() || m_coop_travel_busy || !ai().get_alife())
+		return;
+	const u32 now = Device.dwTimeGlobal;
+	// drop requests that are too old or whose client is gone
+	for (u32 i = 0; i < m_coop_travel.size();)
+	{
+		if ((now - m_coop_travel[i].t_ms) > COOP_TRAVEL_MAX_AGE_MS || !m_server->ID_to_client(m_coop_travel[i].client))
+		{
+			Msg("- COOP(travel): request from client 0x%08x dropped (%s)", m_coop_travel[i].client.value(),
+			    m_server->ID_to_client(m_coop_travel[i].client) ? "older than 60 s" : "client gone");
+			m_coop_travel.erase(m_coop_travel.begin() + i);
+		}
+		else
+			++i;
+	}
+	if (m_coop_travel.empty())
+		return;
+
+	// every living player with a body must have a request, and every request must name the same map
+	struct census
+	{
+		game_sv_Single* self;
+		u32 alive = 0, ready = 0;
+		void operator()(IClient* client)
+		{
+			xrClientData* cd = static_cast<xrClientData*>(client);
+			if (cd == self->m_server->GetServerClient() || !cd->owner)
+				return;
+			CSE_ALifeCreatureAbstract* c = smart_cast<CSE_ALifeCreatureAbstract*>(cd->owner);
+			if (!c || !c->g_Alive())
+				return;
+			++alive;
+			for (const coop_travel_req& q : self->m_coop_travel)
+				if (q.client == cd->ID)
+				{
+					++ready;
+					break;
+				}
+		}
+	};
+	census c;
+	c.self = this;
+	m_server->ForEachClientDo(c);
+
+	const u32 level0 = ai().game_graph().vertex(m_coop_travel.front().gv)->level_id();
+	bool same_map = true;
+	for (const coop_travel_req& q : m_coop_travel)
+		if (ai().game_graph().vertex(q.gv)->level_id() != level0)
+			same_map = false;
+
+	if (c.alive > 0 && c.ready == c.alive && same_map)
+	{
+		coop_travel_go();
+		return;
+	}
+	if (!m_coop_travel_said || (now - m_coop_travel_said) >= COOP_TRAVEL_SAY_MS)
+	{
+		m_coop_travel_said = now ? now : 1;
+		Msg("- COOP(travel): %u of %u living players at an exit to %s%s; waiting", c.ready, c.alive,
+		    coop_travel_level_name(m_coop_travel.front().gv), same_map ? "" : " (exits to DIFFERENT maps: nobody travels)");
+	}
+}
+
+void game_sv_Single::coop_travel_go()
+{
+	m_coop_travel_busy = true;
+	const coop_travel_req first = m_coop_travel.front();
+	Msg("* COOP(travel): every living player is at an exit to %s: the group travels (game vertex %u)",
+	    coop_travel_level_name(first.gv), u32(first.gv));
+
+	// 1. Move every requesting player's body to its OWN exit destination, and the host's save actor and graph().actor()
+	//    to the first one. Remember the old values: the in-memory registries index objects by these fields, so they are
+	//    put back after the save, exactly as the stock change_level does; the process then reloads from the save.
+	struct undo_rec
+	{
+		CSE_ALifeCreatureActor* a;
+		GameGraph::_GRAPH_ID gv;
+		u32 lv;
+		Fvector pos, ang;
+		SRotation torso;
+	};
+	xr_vector<undo_rec> undo;
+	auto move = [&](CSE_ALifeCreatureActor* a, const coop_travel_req& r, float side)
+	{
+		for (const undo_rec& u : undo)
+			if (u.a == a)
+				return;   // already moved
+		undo_rec u;
+		u.a = a;
+		u.gv = a->m_tGraphID;
+		u.lv = a->m_tNodeID;
+		u.pos = a->o_Position;
+		u.ang = a->o_Angle;
+		u.torso = a->o_torso;
+		undo.push_back(u);
+		a->m_tGraphID = r.gv;
+		a->m_tNodeID = r.lv;
+		a->o_Position = r.pos;
+		a->o_Position.x += side;   // players who came through one exit do not land inside each other
+		a->o_Angle = r.ang;
+		a->o_torso.yaw = r.ang.y;
+		a->o_torso.pitch = r.ang.x;
+		a->o_torso.roll = 0.f;
+	};
+	struct mover
+	{
+		game_sv_Single* self;
+		decltype(move)* mv;
+		u32 k = 0;
+		void operator()(IClient* client)
+		{
+			xrClientData* cd = static_cast<xrClientData*>(client);
+			if (cd == self->m_server->GetServerClient() || !cd->owner)
+				return;
+			CSE_ALifeCreatureActor* a = smart_cast<CSE_ALifeCreatureActor*>(cd->owner);
+			if (!a)
+				return;
+			for (const coop_travel_req& q : self->m_coop_travel)
+				if (q.client == cd->ID)
+				{
+					(*mv)(a, q, 0.8f * float(k++));
+					LPCSTR nm = coop_player_name(cd);
+					Msg("- COOP(travel): '%s' body %u -> %s %.1f,%.1f,%.1f", nm ? nm : "<unnamed>", u32(a->ID),
+					    coop_travel_level_name(q.gv), a->o_Position.x, a->o_Position.y, a->o_Position.z);
+					return;
+				}
+		}
+	};
+	mover m;
+	m.self = this;
+	m.mv = &move;
+	m_server->ForEachClientDo(m);
+	if (xrClientData* sc = static_cast<xrClientData*>(m_server->GetServerClient()))
+		if (CSE_ALifeCreatureActor* a = smart_cast<CSE_ALifeCreatureActor*>(sc->owner))
+			move(a, first, 0.f);
+	if (CSE_ALifeCreatureActor* a = ai().alife().graph().actor())
+		move(a, first, 0.f);
+
+	// 2. Save through the co-op path: Lua-free world write, recovery records sampled from the moved bodies, binding
+	//    sidecar so every returning player reclaims their own body on the new map.
+	coop_autosave();
+
+	// 3. Put the in-memory values back (see 1).
+	for (const undo_rec& u : undo)
+	{
+		u.a->m_tGraphID = u.gv;
+		u.a->m_tNodeID = u.lv;
+		u.a->o_Position = u.pos;
+		u.a->o_Angle = u.ang;
+		u.a->o_torso = u.torso;
+	}
+
+	// 4. Point the server at that save and tell every client, the server's own included, to load it: the stock
+	//    M_LOAD_GAME broadcast. A client whose current map differs from the save's reconnects (Level_network_messages).
+	if (!ai().alife().load_game(COOP_SAVE_SLOT, true))
+	{
+		Msg("! COOP(travel): the travel save '%s' is not on disk; nobody travels", COOP_SAVE_SLOT);
+		m_coop_travel.clear();
+		m_coop_travel_busy = false;
+		return;
+	}
+	NET_Packet P;
+	P.w_begin(M_LOAD_GAME);
+	P.w_stringZ(COOP_SAVE_SLOT);
+	m_server->SendBroadcast(BroadcastCID, P, net_flags(TRUE, TRUE));
+	Msg("* COOP(travel): saved '%s' with %u bodies moved; M_LOAD_GAME broadcast, everyone reconnects", COOP_SAVE_SLOT,
+	    u32(undo.size()));
+	m_coop_travel.clear();
+	// m_coop_travel_busy stays true: this game object is torn down by the reload
 }
