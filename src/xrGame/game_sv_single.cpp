@@ -8080,8 +8080,27 @@ static void coop_travel_list_exits()
 {
 	static const bool on = strstr(Core.Params, "-coop_group_travel") != nullptr;
 	static shared_str said_for;
+	static shared_str said_empty_for;
+	static u32 seen_count = 0, seen_since = 0;
 	if (!on || !g_pGameLevel || !ai().get_game_graph() || said_for == Level().name())
 		return;
+	// The server's tick starts before the level's objects are spawned, so the exits can still be missing or
+	// still arriving here. List them only once the count is non-zero and has not changed for 3 s.
+	const u32 n = u32(g_lchangers.size());
+	if (n != seen_count)
+	{
+		seen_count = n;
+		seen_since = Device.dwTimeGlobal;
+	}
+	if (n == 0 || Device.dwTimeGlobal - seen_since < 3000)
+	{
+		if (n == 0 && said_empty_for != Level().name())
+		{
+			said_empty_for = Level().name();
+			Msg("- COOP(travel): exit list still empty on %s (objects not spawned yet); listing when they are", *said_empty_for);
+		}
+		return;
+	}
 	said_for = Level().name();
 	Msg("- COOP(travel): %u exits on %s", u32(g_lchangers.size()), *said_for);
 	for (CLevelChanger* lc : g_lchangers)
