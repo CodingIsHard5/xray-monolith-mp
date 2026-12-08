@@ -8244,7 +8244,7 @@ void game_sv_Single::coop_travel_go()
 	if (xrClientData* sc = static_cast<xrClientData*>(m_server->GetServerClient()))
 		if (CSE_ALifeCreatureActor* a = smart_cast<CSE_ALifeCreatureActor*>(sc->owner))
 			move(a, first, 0.f);
-	if (CSE_ALifeCreatureActor* a = ai().alife().graph().actor())
+	if (CSE_ALifeCreatureActor* a = alife().graph().actor())
 		move(a, first, 0.f);
 
 	// 2. Save through the co-op path: Lua-free world write, recovery records sampled from the moved bodies, binding
@@ -8263,7 +8263,7 @@ void game_sv_Single::coop_travel_go()
 
 	// 4. Point the server at that save and tell every client, the server's own included, to load it: the stock
 	//    M_LOAD_GAME broadcast. A client whose current map differs from the save's reconnects (Level_network_messages).
-	if (!ai().alife().load_game(COOP_SAVE_SLOT, true))
+	if (!alife().load_game(COOP_SAVE_SLOT, true))   // the game's own non-const simulator (ai().alife() is const)
 	{
 		Msg("! COOP(travel): the travel save '%s' is not on disk; nobody travels", COOP_SAVE_SLOT);
 		m_coop_travel.clear();
