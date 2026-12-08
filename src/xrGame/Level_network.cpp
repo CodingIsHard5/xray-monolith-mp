@@ -151,13 +151,17 @@ void CLevel::net_Stop()
 	else if (IsDemoSave() && !IsDemoInfoSaved())
 		SaveDemoInfo();
 
+	Msg("- COOP(stop): net_Stop: remove_objects");
 	remove_objects();
 
 	//WARNING ! remove_objects() uses this flag, so position of this line must e here ..
 	game_configured = FALSE;
 
+	Msg("- COOP(stop): net_Stop: objects unload");
 	IGame_Level::net_Stop();
+	Msg("- COOP(stop): net_Stop: client disconnect");
 	IPureClient::Disconnect();
+	Msg("- COOP(stop): net_Stop: client disconnected");
 
 	if (Server)
 	{

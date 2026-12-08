@@ -1491,9 +1491,14 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
 
 		if (g_pGameLevel)
 		{
+			// Co-op (design 0) breadcrumbs: a travel reconnect hung here once with no log line (pos1, 2026-12-08). The
+			// freeze-detector thread flushes the log while the main thread is stuck, so the last step named is the stall.
+			Msg("- COOP(stop): disconnect: net_Stop");
 			Console->Hide();
 			g_pGameLevel->net_Stop();
+			Msg("- COOP(stop): disconnect: delete level");
 			DEL_INSTANCE(g_pGameLevel);
+			Msg("- COOP(stop): disconnect: level deleted");
 			Console->Show();
 
 			if ((FALSE == Engine.Event.Peek("KERNEL:quit")) && (FALSE == Engine.Event.Peek("KERNEL:start")))

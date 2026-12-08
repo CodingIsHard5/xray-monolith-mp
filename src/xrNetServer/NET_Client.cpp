@@ -373,8 +373,10 @@ IPureClient::~IPureClient()
 {
 	if (m_enet)
 	{
+		Msg("- COOP(stop): enet transport stop");
 		m_enet->stop();
 		xr_delete(m_enet);
+		Msg("- COOP(stop): enet transport stopped");
 	}
 	xr_delete(pClNetLog);
 	pClNetLog = NULL;
