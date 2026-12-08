@@ -604,10 +604,20 @@ void CLevel::ClearAllObjects()
 
 	bool ParentFound = true;
 
+	// MP fork (design 0, D0r3 finding, EnginePerf 2026-12-08): THE CLIENT DISCONNECT HANG. Upstream 1c6171cf4 put a
+	// scope-wide exclusive prefetch_lock guard here, and ProcessGameEvents() (called inside that scope) takes the same
+	// SRW lock exclusively again: SRW locks are not recursive, so the thread waits on itself forever. Only a REMOTE
+	// client reaches this function (remove_objects calls it OnClient), so single player never ran it; every co-op client
+	// that tears its level down with any parented object did (D0r, D0r2, D0r3: last line "ro pass 1", never
+	// "ro ClearAllObjects done"). Fix: the lock is held only around each queue insert, which is what it protects (the
+	// prefetch thread swaps that queue); ProcessGameEvents takes it itself. Nothing else changes.
+	u32 coop_pass = 0;   // log only: a GE_OWNERSHIP_REJECT that never detaches would show here as a growing pass count
 	while (ParentFound)
 	{
 		ParentFound = false;
-        xrSRWLockGuard g(prefetch_lock);
+		++coop_pass;
+		if (coop_pass <= 10 || (coop_pass % 100) == 0)
+			Msg("- COOP(stop): ro ClearAllObjects detach pass %u", coop_pass);
 		for (u32 i = 0; i < CLObjNum; i++)
 		{
 			CObject* pObj = Level().Objects.o_get_by_iterator(i);
@@ -620,7 +630,10 @@ void CLevel::ClearAllObjects()
 			GEN.w_u16(GE_OWNERSHIP_REJECT);
 			GEN.w_u16(pObj->H_Parent()->ID());
 			GEN.w_u16(u16(pObj->ID()));
-			game_events->insert(GEN);
+			{
+				xrSRWLockGuard g(prefetch_lock);
+				game_events->insert(GEN);
+			}
 			if (g_bDebugEvents) ProcessGameEvents();
 			//-------------------------------------------------------------
 			ParentFound = true;
@@ -634,7 +647,6 @@ void CLevel::ClearAllObjects()
 
 	CLObjNum = Level().Objects.o_count();
 
-    xrSRWLockGuard g(prefetch_lock);
 	for (u32 i = 0; i < CLObjNum; i++)
 	{
 		CObject* pObj = Level().Objects.o_get_by_iterator(i);
@@ -657,7 +669,10 @@ void CLevel::ClearAllObjects()
 		GEN.w_u32(Level().timeServer());
 		GEN.w_u16(GE_DESTROY);
 		GEN.w_u16(u16(pObj->ID()));
-		game_events->insert(GEN);
+		{
+			xrSRWLockGuard g(prefetch_lock);
+			game_events->insert(GEN);
+		}
 		if (g_bDebugEvents) ProcessGameEvents();
 		//-------------------------------------------------------------
 		ParentFound = true;
