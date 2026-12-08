@@ -116,7 +116,9 @@ private:
 	xr_vector<coop_travel_req> m_coop_travel;
 	u32  m_coop_travel_said = 0;
 	bool m_coop_travel_busy = false;
+public:
 	void coop_travel_request(NET_Packet& P, ClientID sender);   // game thread (OnDelayedMessage)
+private:
 	void coop_travel_tick();                                    // game thread (Update)
 	void coop_travel_go();
 	u32  m_coop_autosave_interval_ms;             // 0 = disabled; else save period
