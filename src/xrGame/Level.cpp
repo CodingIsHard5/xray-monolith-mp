@@ -2381,7 +2381,8 @@ void CLevel::OnSessionTerminate(LPCSTR reason)
 	// main thread acts on it in coop_session_terminate_poll(). The first reason is kept.
 	if (InterlockedCompareExchange(&m_session_term_flag, 2, 0) != 0)
 		return;
-	xr_strcpy(m_session_term_reason, reason ? reason : "");
+	// truncate, never abort: the DirectPlay path (NET_Client.cpp) can pass a long reason
+	strncpy_s(m_session_term_reason, sizeof(m_session_term_reason), reason ? reason : "", _TRUNCATE);
 	InterlockedExchange(&m_session_term_flag, 1);
 }
 
