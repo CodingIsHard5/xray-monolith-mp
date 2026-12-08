@@ -176,6 +176,8 @@ struct vr_saved_cam_report
 };
 extern ENGINE_API vr_saved_cam_report g_vr_saved_cam;
 extern ENGINE_API float g_vr_near;
+extern ENGINE_API int g_vr_wall_fade;  // H3b4: setting vr_wall_fade (0/1)
+extern ENGINE_API float g_vr_fade_amt; // H3b4: this VR frame's darkening (0..1)
 extern ENGINE_API int g_vr_buzz_on;           // H3b3: setting vr_buzz (0/1)
 extern ENGINE_API float g_vr_buzz_req[2][2];  // H3b3: a pulse asked for a hand (seconds, amplitude); seconds 0 = none
 extern ENGINE_API bool g_vr_hud_depth;

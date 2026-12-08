@@ -209,6 +209,7 @@ void IGame_Level::OnRender()
 			// that the head pose of the first VR frame lands on this frame's game camera:
 			// track_to_world = game camera * inverse(head at the first VR frame); head camera = track_to_world * head.
 			Fvector head_pos = pos0, head_right = right0, head_top = top0, head_dir = dir0;
+			g_vr_fade_amt = 0.f; // H3b4: set again below on a VR frame with a head pose and vr_wall_fade 1
 			if (vr_frame)
 			{
 				static bool s_m3_logged = false;
@@ -327,6 +328,58 @@ void IGame_Level::OnRender()
 						vr_info.frame, tu.x, tu.y, tu.z, rad2deg(acosf(_max(-1.f, _min(1.f, head_top.y)))),
 						rad2deg(acosf(_max(-1.f, _min(1.f, hu.y)))), head_pos.y, g_vr_track.actor_pos.y,
 						g_vr_track.track_to_world.k.x, g_vr_track.track_to_world.k.z);
+				}
+				{
+					// H3b4 (Amendment 47, item 1), setting vr_wall_fade (default 0: nothing here runs, nothing is darkened).
+					// (a) Through a wall or floor: the segment from a point inside the body (0.5 m above the feet, on the
+					// body's upright axis) to the head meets static geometry -> black. (b) Near a wall: the nearest static
+					// surface within 7 cm of the head along 26 directions (every step of -1/0/1 on each axis): 7 cm -> 0,
+					// 3 cm or nearer -> 1, straight in between.
+					// Static geometry only (doors and other moving objects are not tested: stated limit).
+					static const float k_fade_start = 0.07f, k_fade_full = 0.03f;
+					float amt = 0.f, dmin = -1.f;
+					int through = 0;
+					if (g_vr_wall_fade && g_pGameLevel)
+					{
+						collide::rq_result R;
+						Fvector body;
+						body.set(g_vr_track.actor_pos.x, g_vr_track.actor_pos.y + 0.5f, g_vr_track.actor_pos.z);
+						Fvector seg;
+						seg.sub(head_pos, body);
+						const float sl = seg.magnitude();
+						if (sl > 0.005f)
+						{
+							seg.div(sl);
+							if (g_pGameLevel->ObjectSpace.RayPick(body, seg, sl, collide::rqtStatic, R, nullptr))
+								through = 1;
+						}
+						for (int ix = -1; ix <= 1; ++ix)
+							for (int iy = -1; iy <= 1; ++iy)
+								for (int iz = -1; iz <= 1; ++iz)
+								{
+									if (!ix && !iy && !iz)
+										continue;
+									Fvector d;
+									d.set(float(ix), float(iy), float(iz));
+									d.normalize();
+									if (g_pGameLevel->ObjectSpace.RayPick(head_pos, d, k_fade_start, collide::rqtStatic, R, nullptr))
+										if (dmin < 0.f || R.range < dmin)
+											dmin = R.range;
+								}
+						if (through)
+							amt = 1.f;
+						else if (dmin >= 0.f)
+							amt = _max(0.f, _min(1.f, (k_fade_start - dmin) / (k_fade_start - k_fade_full)));
+					}
+					static float s_amt_logged = 0.f;
+					static const bool s_fade_log = !!strstr(Core.Params, "-vr_fade_log");
+					if (s_fade_log || _abs(amt - s_amt_logged) >= 0.1f || (amt == 0.f) != (s_amt_logged == 0.f))
+					{
+						s_amt_logged = amt;
+						Msg("* [vr30f] frame %u wall_fade %d amount %.3f through %d nearest %.4f head %.4f %.4f %.4f body %.4f %.4f", vr_info.frame,
+							g_vr_wall_fade, amt, through, dmin, head_pos.x, head_pos.y, head_pos.z, g_vr_track.actor_pos.x, g_vr_track.actor_pos.z);
+					}
+					g_vr_fade_amt = amt;
 				}
 
 				if (vr_info.frame % 100 == 0)

@@ -1567,6 +1567,7 @@ int g_vr_wrist = 0, g_vr_mag_assist = 0;
 // vr_body: 1 = the first-person body, legs and their shadow are drawn in VR as before (default 0: a floating vest instead).
 // vr_vest: 0 = no vest either. -vr_body_old (old sets): body drawn, no vest, whatever the settings say.
 int g_vr_body = 0, g_vr_vest = 1;
+int g_vr_mag_hold = 0; // H3b4 (Amendment 47 item 2): setting vr_mag_hold, 0 = as before, 1 = a pistol magazine is held by its lower part
 static u32 s_vr_body_calls = 0, s_vr_body_drawn = 0; // CActor::renderable_Render calls / of those drawn, since the last [vr28] line
 static bool vr_body_old()
 {
@@ -7992,6 +7993,28 @@ void player_hud::vr_mag_draw(IDSGraphManager* DM)
 			Fvector at;
 			V.copy_xf.transform_tiny(at, V.rest[V.bone].c);
 			V.copy_xf.c.add(Fvector().sub(off_w.c, at));
+			// H3b4 (Amendment 47, item 2), setting vr_mag_hold 1 (default 0: as before). A pistol magazine centred on the hand
+			// is about as tall as the closed fist, so the fist hides it (headset session 5: "pistol mag is bugged when held").
+			// Held instead by its lower part: the copy is moved up the gun model's up axis so that the point 2 cm above the
+			// magazine's lowest bone sits at the hand, and its top stands out of the fist. Pistols only; other guns as before.
+			if (g_vr_mag_hold && gw && smart_cast<CWeaponPistol*>(gw) && V.cache_ok)
+			{
+				float low = 0.f;
+				for (u16 b = 0, n = V.copy->LL_BoneCount(); b < n && b < 64; ++b)
+					if (V.mask & (u64(1) << b))
+						low = _min(low, V.rest[b].c.y - V.rest[V.bone].c.y);
+				const float shift = _max(0.f, -low - 0.02f);
+				Fvector up = V.copy_xf.j;
+				up.normalize_safe();
+				V.copy_xf.c.mad(up, shift);
+				static const IKinematics* s_hold_logged = nullptr;
+				if (s_hold_logged != V.copy)
+				{
+					s_hold_logged = V.copy;
+					Msg("* [vr30m] frame %u model %s held low: lowest magazine bone %.4f below the magazine bone, moved up %.4f", g_vr_track.frame,
+						item->m_sect_name.c_str(), -low, shift);
+				}
+			}
 			DM->add_Dynamic(V.copy_vis, &V.copy_xf);
 			hand = true;
 			const Fmatrix& bt = V.copy->LL_GetTransform(V.bone); // the bone as the copy really has it

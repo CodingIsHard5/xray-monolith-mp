@@ -1508,6 +1508,167 @@ namespace
 		return true;
 	}
 
+	// H3b4 (Amendment 47, item 1): darken the finished eye picture in the back buffer by g_vr_fade_amt (1 = black), with
+	// one full-screen triangle whose blend keeps dst * (1 - amount). Every piece of device-context state it touches is
+	// read first and put back after, so the renderer's own state cache stays true. Shaders compiled once (D3DCompile).
+	struct vr_fade_res
+	{
+		bool tried, ok;
+		ID3D11VertexShader* vs;
+		ID3D11PixelShader* ps;
+		ID3D11BlendState* bs;
+		ID3D11DepthStencilState* ds;
+		ID3D11RasterizerState* rs;
+	};
+	vr_fade_res s_fade = {false, false, nullptr, nullptr, nullptr, nullptr, nullptr};
+	bool vr_fade_init()
+	{
+		if (s_fade.tried)
+			return s_fade.ok;
+		s_fade.tried = true;
+		static const char src[] =
+			"float4 vs_main(uint id : SV_VertexID) : SV_Position { float2 p = float2((id << 1) & 2, id & 2); return float4(p * float2(2, -2) + float2(-1, 1), 0, 1); }\n"
+			"float4 ps_main() : SV_Target { return float4(0, 0, 0, 0); }\n";
+		ID3DBlob *bv = nullptr, *bp = nullptr, *err = nullptr;
+		HRESULT h1 = D3DCompile(src, sizeof(src) - 1, "vr_fade", nullptr, nullptr, "vs_main", "vs_4_0", 0, 0, &bv, &err);
+		if (err) { err->Release(); err = nullptr; }
+		HRESULT h2 = D3DCompile(src, sizeof(src) - 1, "vr_fade", nullptr, nullptr, "ps_main", "ps_4_0", 0, 0, &bp, &err);
+		if (err) { err->Release(); err = nullptr; }
+		bool ok = SUCCEEDED(h1) && SUCCEEDED(h2) && bv && bp;
+		if (ok)
+			ok = SUCCEEDED(HW.pDevice->CreateVertexShader(bv->GetBufferPointer(), bv->GetBufferSize(), nullptr, &s_fade.vs)) &&
+				SUCCEEDED(HW.pDevice->CreatePixelShader(bp->GetBufferPointer(), bp->GetBufferSize(), nullptr, &s_fade.ps));
+		if (bv) bv->Release();
+		if (bp) bp->Release();
+		if (ok)
+		{
+			D3D11_BLEND_DESC b = {};
+			b.RenderTarget[0].BlendEnable = TRUE;
+			b.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE; // the source is black
+			b.RenderTarget[0].DestBlend = D3D11_BLEND_BLEND_FACTOR; // dst * (1 - amount), given as the blend factor
+			b.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+			b.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+			b.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE; // alpha kept
+			b.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+			b.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+			D3D11_DEPTH_STENCIL_DESC d = {};
+			d.DepthEnable = FALSE;
+			d.StencilEnable = FALSE;
+			d.DepthFunc = D3D11_COMPARISON_ALWAYS;
+			D3D11_RASTERIZER_DESC r = {};
+			r.FillMode = D3D11_FILL_SOLID;
+			r.CullMode = D3D11_CULL_NONE;
+			r.DepthClipEnable = TRUE;
+			ok = SUCCEEDED(HW.pDevice->CreateBlendState(&b, &s_fade.bs)) && SUCCEEDED(HW.pDevice->CreateDepthStencilState(&d, &s_fade.ds)) &&
+				SUCCEEDED(HW.pDevice->CreateRasterizerState(&r, &s_fade.rs));
+		}
+		s_fade.ok = ok;
+		Msg(ok ? "* [vr30f] fade pass ready" : "! [vr30f] fade pass could not be made (shader compile or state); the wall fade does nothing");
+		return ok;
+	}
+	void vr_fade_eye(float amt)
+	{
+		if (amt <= 0.001f || !HW.pBaseRT || !vr_fade_init())
+			return;
+		ID3D11DeviceContext* C = HW.pContext;
+		// read what is bound
+		ID3D11RenderTargetView* rtv[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+		ID3D11DepthStencilView* dsv = nullptr;
+		C->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, rtv, &dsv);
+		ID3D11BlendState* bs0 = nullptr;
+		FLOAT bf0[4];
+		UINT bm0 = 0;
+		C->OMGetBlendState(&bs0, bf0, &bm0);
+		ID3D11DepthStencilState* ds0 = nullptr;
+		UINT sr0 = 0;
+		C->OMGetDepthStencilState(&ds0, &sr0);
+		ID3D11RasterizerState* rs0 = nullptr;
+		C->RSGetState(&rs0);
+		UINT nvp = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+		D3D11_VIEWPORT vp0[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+		C->RSGetViewports(&nvp, vp0);
+		ID3D11InputLayout* il0 = nullptr;
+		C->IAGetInputLayout(&il0);
+		D3D11_PRIMITIVE_TOPOLOGY tp0;
+		C->IAGetPrimitiveTopology(&tp0);
+		ID3D11VertexShader* vs0 = nullptr;
+		ID3D11PixelShader* ps0 = nullptr;
+		ID3D11GeometryShader* gs0 = nullptr;
+		ID3D11HullShader* hs0 = nullptr;
+		ID3D11DomainShader* ds_0 = nullptr;
+		ID3D11ClassInstance* ci_vs[256]; UINT n_vs = 256;
+		ID3D11ClassInstance* ci_ps[256]; UINT n_ps = 256;
+		ID3D11ClassInstance* ci_gs[256]; UINT n_gs = 256;
+		ID3D11ClassInstance* ci_hs[256]; UINT n_hs = 256;
+		ID3D11ClassInstance* ci_ds[256]; UINT n_ds = 256;
+		C->VSGetShader(&vs0, ci_vs, &n_vs);
+		C->PSGetShader(&ps0, ci_ps, &n_ps);
+		C->GSGetShader(&gs0, ci_gs, &n_gs);
+		C->HSGetShader(&hs0, ci_hs, &n_hs);
+		C->DSGetShader(&ds_0, ci_ds, &n_ds);
+		// the back buffer's size
+		D3D11_VIEWPORT vp = {};
+		{
+			ID3D11Resource* r = nullptr;
+			HW.pBaseRT->GetResource(&r);
+			if (r)
+			{
+				D3D11_TEXTURE2D_DESC td;
+				((ID3D11Texture2D*)r)->GetDesc(&td);
+				vp.Width = float(td.Width);
+				vp.Height = float(td.Height);
+				r->Release();
+			}
+			vp.MaxDepth = 1.f;
+		}
+		// draw
+		const float k = 1.f - _min(1.f, amt);
+		const FLOAT bf[4] = {k, k, k, k};
+		ID3D11RenderTargetView* target = HW.pBaseRT;
+		C->OMSetRenderTargets(1, &target, nullptr);
+		C->OMSetBlendState(s_fade.bs, bf, 0xffffffff);
+		C->OMSetDepthStencilState(s_fade.ds, 0);
+		C->RSSetState(s_fade.rs);
+		C->RSSetViewports(1, &vp);
+		C->IASetInputLayout(nullptr);
+		C->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		C->VSSetShader(s_fade.vs, nullptr, 0);
+		C->PSSetShader(s_fade.ps, nullptr, 0);
+		C->GSSetShader(nullptr, nullptr, 0);
+		C->HSSetShader(nullptr, nullptr, 0);
+		C->DSSetShader(nullptr, nullptr, 0);
+		C->Draw(3, 0);
+		// put everything back, and drop the references the Get calls took
+		C->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, rtv, dsv);
+		C->OMSetBlendState(bs0, bf0, bm0);
+		C->OMSetDepthStencilState(ds0, sr0);
+		C->RSSetState(rs0);
+		C->RSSetViewports(nvp, vp0);
+		C->IASetInputLayout(il0);
+		C->IASetPrimitiveTopology(tp0);
+		C->VSSetShader(vs0, ci_vs, n_vs);
+		C->PSSetShader(ps0, ci_ps, n_ps);
+		C->GSSetShader(gs0, ci_gs, n_gs);
+		C->HSSetShader(hs0, ci_hs, n_hs);
+		C->DSSetShader(ds_0, ci_ds, n_ds);
+		for (auto* p : rtv) if (p) p->Release();
+		if (dsv) dsv->Release();
+		if (bs0) bs0->Release();
+		if (ds0) ds0->Release();
+		if (rs0) rs0->Release();
+		if (il0) il0->Release();
+		if (vs0) vs0->Release();
+		if (ps0) ps0->Release();
+		if (gs0) gs0->Release();
+		if (hs0) hs0->Release();
+		if (ds_0) ds_0->Release();
+		for (UINT i = 0; i < n_vs; ++i) if (ci_vs[i]) ci_vs[i]->Release();
+		for (UINT i = 0; i < n_ps; ++i) if (ci_ps[i]) ci_ps[i]->Release();
+		for (UINT i = 0; i < n_gs; ++i) if (ci_gs[i]) ci_gs[i]->Release();
+		for (UINT i = 0; i < n_hs; ++i) if (ci_hs[i]) ci_hs[i]->Release();
+		for (UINT i = 0; i < n_ds; ++i) if (ci_ds[i]) ci_ds[i]->Release();
+	}
+
 	// hook: the scene for one eye is finished in the back buffer; copy it into that eye's swapchain image
 	void vr_eye_done(int e)
 	{
@@ -1525,6 +1686,9 @@ namespace
 		if (ok)
 		{
 			ID3D11Resource* bb = nullptr;
+			// H3b4: 0 unless vr_wall_fade is on and a wall is near. A mono twin hands one picture to both eyes: darkened once.
+			if (g_stereo_bench_eye == e || (g_stereo_bench_eye < 0 && e == 0))
+				vr_fade_eye(g_vr_fade_amt);
 			HW.pBaseRT->GetResource(&bb);
 			if (bb)
 			{
