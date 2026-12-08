@@ -38,6 +38,7 @@
 #include "../xrEngine/x_ray.h"
 #include "../xrEngine/dedicated_server_only.h"
 #include "../xrEngine/no_single.h"
+#include "level_changer.h"                        // MP fork (design 0 hardening): exits on this map
 
 // MP fork (§14 step 7, co-op save/load): the ONE co-op world slot. Everything that names the
 // server's own save — the autosave, its ownership sidecar, and the D2 dirty flag — goes through
@@ -8065,11 +8066,35 @@ void game_sv_Single::restart_simulator(LPCSTR saved_game_name)
 static const u32 COOP_TRAVEL_MAX_AGE_MS = 60000;   // a request older than this no longer counts as "at the exit"
 static const u32 COOP_TRAVEL_SAY_MS = 5000;        // how often the waiting count is logged
 
+extern xr_vector<CLevelChanger*> g_lchangers;
+static const float COOP_TRAVEL_EXIT_SLACK_M = 3.f;
 static LPCSTR coop_travel_level_name(u16 gv)
 {
 	if (!ai().get_game_graph() || !ai().game_graph().valid_vertex_id(gv))
 		return "<invalid vertex>";
 	return *ai().game_graph().header().level(ai().game_graph().vertex(gv)->level_id()).name();
+}
+// Once per map (when -coop_group_travel is on): every exit on this map and where it leads, so a test (or a reader) can
+// stand a player at a real exit. Read only.
+static void coop_travel_list_exits()
+{
+	static const bool on = strstr(Core.Params, "-coop_group_travel") != nullptr;
+	static shared_str said_for;
+	if (!on || !g_pGameLevel || said_for == Level().name())
+		return;
+	said_for = Level().name();
+	Msg("- COOP(travel): %u exits on %s", u32(g_lchangers.size()), *said_for);
+	for (CLevelChanger* lc : g_lchangers)
+	{
+		if (!lc)
+			continue;
+		Fvector c;
+		lc->Center(c);
+		Msg("- COOP(travel): exit id %u at %.2f %.2f %.2f r %.1f %s -> game vertex %u (%s) lv %u",
+		    u32(lc->ID()), c.x, c.y, c.z, lc->Radius(), lc->IsLevelChangerEnabled() ? "enabled" : "DISABLED",
+		    u32(lc->coop_dest_gv()), ai().game_graph().valid_vertex_id(lc->coop_dest_gv()) ?
+		    coop_travel_level_name(lc->coop_dest_gv()) : "?", lc->coop_dest_lv());
+	}
 }
 
 void game_sv_Single::coop_travel_request(NET_Packet& P, ClientID sender)
@@ -8091,6 +8116,50 @@ void game_sv_Single::coop_travel_request(NET_Packet& P, ClientID sender)
 	}
 	xrClientData* CL = m_server->ID_to_client(sender);
 	LPCSTR who = coop_player_name(CL);
+	// Hardening (Security, 2026-12-07): the packet only says WHICH map. Where the player lands (level vertex, position,
+	// angles) comes from this server's own level changer to that map that the player's body is touching; no such exit,
+	// no request. The client's position reaches the server late, so a body within COOP_TRAVEL_EXIT_SLACK_M of the
+	// exit's touch sphere also counts.
+	coop_travel_list_exits();
+	CActor* const body = (CL && CL->owner) ? smart_cast<CActor*>(Level().Objects.net_Find(CL->owner->ID)) : nullptr;
+	if (!body || !body->g_Alive())
+	{
+		Msg("! COOP(travel): request from '%s' (client 0x%08x) refused: no living body on this server",
+		    who ? who : "<unnamed>", sender.value());
+		return;
+	}
+	CLevelChanger* door = nullptr;
+	float best = flt_max;
+	for (CLevelChanger* lc : g_lchangers)
+	{
+		if (!lc || !lc->IsLevelChangerEnabled() || lc->coop_dest_gv() != r.gv)
+			continue;
+		Fvector c;
+		lc->Center(c);
+		const float d = c.distance_to(body->Position()) - lc->Radius();
+		if (lc->feel_touch_contact(body) || d <= COOP_TRAVEL_EXIT_SLACK_M)
+		{
+			if (d < best)
+			{
+				best = d;
+				door = lc;
+			}
+		}
+	}
+	if (!door)
+	{
+		Msg("! COOP(travel): request from '%s' (client 0x%08x) to %s refused: the body at %.1f,%.1f,%.1f is not at an "
+		    "enabled exit to that map",
+		    who ? who : "<unnamed>", sender.value(), coop_travel_level_name(r.gv), body->Position().x,
+		    body->Position().y, body->Position().z);
+		return;
+	}
+	if (r.lv != door->coop_dest_lv() || !r.pos.similar(door->coop_dest_pos(), 0.01f))
+		Msg("- COOP(travel): '%s' sent a destination that differs from the exit's own; the exit's is used",
+		    who ? who : "<unnamed>");
+	r.lv = door->coop_dest_lv();
+	r.pos = door->coop_dest_pos();
+	r.ang = door->coop_dest_ang();
 	bool replaced = false;
 	for (coop_travel_req& q : m_coop_travel)
 	{
@@ -8109,6 +8178,7 @@ void game_sv_Single::coop_travel_request(NET_Packet& P, ClientID sender)
 
 void game_sv_Single::coop_travel_tick()
 {
+	coop_travel_list_exits();
 	if (m_coop_travel.empty() || m_coop_travel_busy || !ai().get_alife())
 		return;
 	const u32 now = Device.dwTimeGlobal;

@@ -44,6 +44,11 @@ public:
 	void EnableLevelChanger(bool b) { m_b_enabled = b; }
 	bool IsLevelChangerEnabled() const { return m_b_enabled; }
 	void SetLEvelChangerInvitationStr(LPCSTR str) { m_invite_str = str; }
+	// MP fork (design 0 hardening, EnginePerf 2026-12-07): read-only access for the co-op server's travel check
+	GameGraph::_GRAPH_ID coop_dest_gv() const { return m_game_vertex_id; }
+	u32 coop_dest_lv() const { return m_level_vertex_id; }
+	const Fvector& coop_dest_pos() const { return m_position; }
+	const Fvector& coop_dest_ang() const { return m_angles; }
 	//serialization
 	virtual BOOL net_SaveRelevant();
 	virtual void save(NET_Packet& output_packet);
