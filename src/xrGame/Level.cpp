@@ -2374,7 +2374,13 @@ void CLevel::OnAlifeSimulatorLoaded()
 
 void CLevel::OnSessionTerminate(LPCSTR reason)
 {
-	MainMenu()->OnSessionTerminate(reason);
+	// REPRO BUILD ONLY (repro/base-guarded, not for deploy): a headless client has no main menu, and the bare call
+	// faulted on the network thread before the client could reach its level teardown (freeze repro br1). Nothing
+	// else differs from 089c3c422; the teardown and prefetch_lock are untouched.
+	if (CMainMenu* mm = MainMenu())
+		mm->OnSessionTerminate(reason);
+	else
+		Msg("! session terminated (no main menu): %s", reason ? reason : "");
 }
 
 u32 GameID()
