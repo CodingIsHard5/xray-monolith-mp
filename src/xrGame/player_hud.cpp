@@ -2012,6 +2012,7 @@ static void vr_pda_parse()
 		S.grid_frame >= 0 ? ", -vr_pda_grid (TEST ONLY)" : "", S.zone_down, S.zone_fwd, S.radius, S.pass_r);
 }
 
+static bool vr_mag_log_window(); // below (milestone 8b)
 static CUIPdaWnd* vr_pda_wnd()
 {
 	return (CurrentGameUI() && &CurrentGameUI()->GetPdaMenu() != nullptr) ? &CurrentGameUI()->GetPdaMenu() : nullptr;
@@ -2511,6 +2512,14 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 					g_vr_track.track_to_world.transform_tiny(ow, G.pos);
 					inv.transform_tiny(om, ow);
 					inv.transform_dir(dm, dw);
+					if (vr_mag_log_window()) // test log: where the ray starts and goes in the PDA model's frame
+					{
+						const bool front = dm.y < -0.000001f && om.y > VR_PDA_UI_OY;
+						const float tt2 = front ? (VR_PDA_UI_OY - om.y) / dm.y : -1.f;
+						Msg("* [vr35r] frame %u hand %c from %.4f %.4f %.4f dir %.4f %.4f %.4f front %d t %.4f ui %.1f %.1f box %.1f %.1f %.1f %.1f", I.frame, h ? 'R' : 'L',
+							om.x, om.y, om.z, dm.x, dm.y, dm.z, front ? 1 : 0, tt2, front ? (om.z + dm.z * tt2 - VR_PDA_UI_OZ) / VR_PDA_UI_UZ : -1.f,
+							front ? (om.x + dm.x * tt2 - VR_PDA_UI_OX) / VR_PDA_UI_VX : -1.f, B.left, B.top, B.right, B.bottom);
+					}
 					if (dm.y < -0.000001f && om.y > VR_PDA_UI_OY)
 					{
 						const float t = (VR_PDA_UI_OY - om.y) / dm.y; // world metres (dw is a unit vector)
@@ -5687,6 +5696,8 @@ static void vr_far_point(vr_bph_state& H, const vr_input_info& I, CActor* A, con
 	if (!trig)
 		F.lock_id1 = 0;
 	const int id = vr_bpt_ray(A, hand.c, d, g_vr_far_grab, F.lock_id1 - 1, F.sect, F.xf, F.eat, c);
+	if (vr_mag_log_window()) // test log: the hand's line and what it found
+		Msg("* [vr36r] frame %u hand %.4f %.4f %.4f dir %.4f %.4f %.4f found %d trigger %d", I.frame, hand.c.x, hand.c.y, hand.c.z, d.x, d.y, d.z, id, trig ? 1 : 0);
 	if (id < 0)
 	{
 		F.lock_id1 = 0;
