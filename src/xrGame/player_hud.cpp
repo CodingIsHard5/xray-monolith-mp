@@ -1559,6 +1559,15 @@ Fvector g_vr_hol_hip = {0.20f, 0.60f, 0.05f}, g_vr_hol_sho = {0.20f, 0.10f, -0.1
 // the off controller (default), 1 = hand and forearm. vr_pda_tilt: degrees the held PDA is tipped about the hand's side
 // axis on top of the aim pose.
 int g_vr_pda_air = 1, g_vr_off_hand = 0; // (vr_pda_tilt: g_vr_pda_tilt, xrEngine, used where the hand poses are made)
+// H3b5 (Amendment 49; Caden's session 6: "the pda is to small to use, work trigger to select items further away and grab
+// to remote grab like in itr"). Console settings, kept in the user's settings; every default is H3b3's behaviour.
+// vr_pda_scale (1 .. 3, default 1): the PDA in the hand or set down is drawn this many times its real size, about the
+// hand's grip point. vr_pda_point (0/1, default 0): a hand that is not holding the PDA points at its screen from up to
+// 1 m away (the hand's aim direction); the cursor goes where it points and the trigger clicks. vr_far_grab (metres,
+// 0 .. 5, default 0 = off): the empty gun-side hand points at a lying item out of reach; a thin rod shows which one, the
+// trigger keeps it selected, a grip press pulls it into the hand as a free hand item (the game's own pick-up).
+float g_vr_pda_scale = 1.f, g_vr_far_grab = 0.f;
+int g_vr_pda_point = 0;
 // H3a (Amendment 44) settings. vr_walk_dir: head (default) = the stick's forward is the head's heading, hand = the off
 // controller's. vr_wrist: 1 = the wrist display is drawn with the hand-only drawing too (default 0: it has no forearm to
 // sit on). vr_mag_assist: 1 = a held magazine within 18 cm of the well goes in (default 0: 10 cm, as before).
@@ -1920,6 +1929,9 @@ struct vr_pda_state
 	Fvector tip_w[2];      // the tips (world), for the log
 	float head_d;          // head to the placed screen centre (world), metres
 	bool cursor_shown;     // VR showed the UI cursor (marker) and has not hidden it
+	bool ray[2];           // H3b5 (vr_pda_point): this hand's "touch" is its pointing ray, not its tip
+	float ray_t[2];        // H3b5: metres from the hand to the screen along the ray
+	bool btn_ray;          // H3b5: the click that is down was made by a pointing hand (it ends with the trigger)
 	float btn_x, btn_y;    // where the click went down
 };
 static vr_pda_state s_vr_pda = {};
@@ -1931,6 +1943,7 @@ static const float VR_PDA_UI_CX = 0.00039f, VR_PDA_UI_CZ = 0.00826f; // UI (512,
 static const float VR_PDA_BOTTOM_Y = 0.0021f;                         // the model's lowest point (bounding box)
 static const float VR_PDA_TIP = 0.08f, VR_PDA_BAND = 0.02f, VR_PDA_PUSH = 0.005f;
 static const float VR_PDA_SURF = 0.10f, VR_PDA_PICK_R = 0.12f, VR_PDA_AUTOCLOSE = 2.0f;
+static const float VR_PDA_RAY = 1.0f; // H3b5 (vr_pda_point): the farthest a pointing hand may be from the screen, metres
 bool vr_pda_touch_marker(); // CLevel::OnRender: draw the UI cursor on the PDA screen while a VR touch is active
 
 static void vr_pda_parse()
@@ -2146,6 +2159,18 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 	vr_pda_state& S = s_vr_pda;
 	vr_pda_parse();
 	s_vr_pda_frame = I.frame;
+	{
+		// H3b5: the two settings as they stand, said once and again when one changes
+		static float s_ls = -1.f;
+		static int s_lp = -1;
+		if (s_ls != g_vr_pda_scale || s_lp != g_vr_pda_point)
+		{
+			s_ls = g_vr_pda_scale;
+			s_lp = g_vr_pda_point;
+			Msg("* [vr35] frame %u PDA size x%.2f (vr_pda_scale); pointing at it from a distance: %s (vr_pda_point), up to %.2f m", I.frame, g_vr_pda_scale,
+				g_vr_pda_point ? "on" : "off", VR_PDA_RAY);
+		}
+	}
 	const int gun = I.gun ? 1 : 0, off = 1 - gun;
 	bool press[2];
 	for (int h = 0; h < 2; ++h)
@@ -2337,9 +2362,16 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 				X.j.set(0.f, 1.f, 0.f);
 				X.k.crossproduct(X.i, X.j);
 				X.c.set(hw);
-				X.c.mad(X.i, -VR_PDA_UI_CX);
-				X.c.mad(X.k, -VR_PDA_UI_CZ);
-				X.c.y = sy - VR_PDA_BOTTOM_Y;
+				const float ps = g_vr_pda_scale; // H3b5: set down at the size it is held at
+				X.c.mad(X.i, -VR_PDA_UI_CX * ps);
+				X.c.mad(X.k, -VR_PDA_UI_CZ * ps);
+				X.c.y = sy - VR_PDA_BOTTOM_Y * ps;
+				if (ps != 1.f)
+				{
+					X.i.mul(ps);
+					X.j.mul(ps);
+					X.k.mul(ps);
+				}
 				X.transform_tiny(S.place_c, Fvector().set(VR_PDA_UI_CX, VR_PDA_UI_OY, VR_PDA_UI_CZ));
 				S.surf_y = sy;
 				S.placed = true;
@@ -2423,11 +2455,22 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 		Fmatrix inv;
 		if (have)
 			inv.invert(xf);
+		// H3b5: the drawn size (1 exactly unless vr_pda_scale made it larger), so the touch band stays 2 cm of the world
+		float psc = 1.f;
+		if (have)
+		{
+			const float mg = xf.i.magnitude();
+			if (_abs(mg - 1.f) > 0.0001f)
+				psc = mg;
+		}
+		vr_grip_info PG;
+		const bool pg_ok = have && g_vr_pda_point && g_vr_get_grip && g_vr_get_grip(&PG);
 		const bool was[2] = {S.touching[0], S.touching[1]};
 		for (int h = 0; h < 2; ++h)
 		{
 			S.touching[h] = false;
 			S.depth[h] = 1000.f;
+			S.ray[h] = false;
 			const vr_pose& G = I.grip[h];
 			if (!G.valid)
 				continue;
@@ -2441,7 +2484,7 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 			inv.transform_tiny(m, S.tip_w[h]);
 			S.ui[h][0] = (m.z - VR_PDA_UI_OZ) / VR_PDA_UI_UZ + S.mapshift;
 			S.ui[h][1] = (m.x - VR_PDA_UI_OX) / VR_PDA_UI_VX;
-			S.depth[h] = m.y - VR_PDA_UI_OY;
+			S.depth[h] = (m.y - VR_PDA_UI_OY) * psc;
 			const Frect& B = W->m_cursor_box;
 			const bool inside = S.ui[h][0] >= B.left && S.ui[h][0] <= B.right && S.ui[h][1] >= B.top && S.ui[h][1] <= B.bottom;
 			const float lo = S.touchclick ? -VR_PDA_BAND : 0.f;
@@ -2454,6 +2497,44 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 					S.above[h] = true;
 				if (!S.touching[h])
 					S.above[h] = false;
+			}
+			// H3b5 (vr_pda_point): not touching with the tip: the hand's aim ray against the screen plane, from its front,
+			// within VR_PDA_RAY. A hit inside the cursor box counts as a touch at depth 0; the trigger clicks.
+			if (!S.touching[h] && pg_ok)
+			{
+				const vr_pose& P = (h == gun) ? PG.gun : PG.off_aim;
+				if (P.valid)
+				{
+					Fvector dt, dw, ow, om, dm;
+					vr_quat_rotate(P.qx, P.qy, P.qz, P.qw, Fvector().set(0.f, 0.f, 1.f), dt);
+					g_vr_track.track_to_world.transform_dir(dw, dt);
+					g_vr_track.track_to_world.transform_tiny(ow, G.pos);
+					inv.transform_tiny(om, ow);
+					inv.transform_dir(dm, dw);
+					if (dm.y < -0.000001f && om.y > VR_PDA_UI_OY)
+					{
+						const float t = (VR_PDA_UI_OY - om.y) / dm.y; // world metres (dw is a unit vector)
+						if (t <= VR_PDA_RAY)
+						{
+							const float ux = (om.z + dm.z * t - VR_PDA_UI_OZ) / VR_PDA_UI_UZ + S.mapshift;
+							const float uy = (om.x + dm.x * t - VR_PDA_UI_OX) / VR_PDA_UI_VX;
+							if (ux >= B.left && ux <= B.right && uy >= B.top && uy <= B.bottom)
+							{
+								S.ui[h][0] = ux;
+								S.ui[h][1] = uy;
+								S.depth[h] = 0.f;
+								S.ray_t[h] = t;
+								S.ray[h] = true;
+								S.touching[h] = true;
+								if (!was[h])
+								{
+									S.touch_hand = h;
+									Msg("* [vr35] frame %u pointing at the PDA screen: hand %c ui %.1f %.1f from %.3f m", I.frame, h ? 'R' : 'L', ux, uy, t);
+								}
+							}
+						}
+					}
+				}
 			}
 		}
 		if (S.touch_hand >= 0 && !S.touching[S.touch_hand])
@@ -2481,7 +2562,7 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 			if (h == gun && (S.touching[h] || S.btn_hand == h) && trig[h])
 				S.gun_consumed = true; // the gun hand's trigger goes to the PDA while it touches or its click is down
 			bool down = false, up = false;
-			if (!S.touchclick)
+			if (!S.touchclick || S.ray[h] || (S.btn_hand == h && S.btn_ray))
 			{
 				down = tpress && S.touching[h] && S.btn_hand < 0;
 				up = S.btn_hand == h && !trig[h];
@@ -2494,6 +2575,9 @@ static int vr_pda_update(const vr_input_info& I, CActor* A, bool allowed, const 
 			if (down)
 			{
 				S.btn_hand = h;
+				S.btn_ray = S.ray[h];
+				if (S.ray[h])
+					Msg("* [vr35] frame %u pointer click: hand %c ui %.1f %.1f from %.3f m", I.frame, h ? 'R' : 'L', S.ui[h][0], S.ui[h][1], S.ray_t[h]);
 				S.btn_x = S.ui[h][0], S.btn_y = S.ui[h][1];
 				S.pushed[h] = true;
 				S.above[h] = false;
@@ -5546,6 +5630,157 @@ static void vr_sl_step(vr_bph_state& H, const vr_input_info& I, CActor* A, const
 		}
 	}
 }
+// ---- H3b5 (Amendment 49, item 3): an item out of reach (vr_far_grab metres, 0 = off) ----
+// Every VR frame with the gun-side hand empty (no weapon, no item, no PDA in it): the free item nearest to the hand's aim
+// line among those the actor's own pick-up sees, within the setting's distance and with no wall between. A thin rod is
+// drawn from the hand to it (a stretched round model: a marked stopgap) and the hand buzzes once when the choice changes.
+// While the trigger is held the choice is kept (wider cone). A grip press with nothing at the hand itself takes it through
+// the game's own pick-up; it becomes the free hand item with its box centre at the grip point. It does not fly: it is in
+// the hand on the next frames (declared).
+int vr_bpt_ray(CActor* A, const Fvector& o, const Fvector& d, float maxd, int keep_id, LPSTR sect, Fmatrix& xf, bool& eatable, Fvector& centre); // ActorInput.cpp
+struct vr_far_state
+{
+	int id1;          // the pointed item's id PLUS ONE (0 = none), as of 'frame'
+	int lock_id1;     // kept by the trigger
+	u32 frame;
+	Fvector from, to; // the hand, the item's box centre (world)
+	float dist;
+	string64 sect;
+	Fmatrix xf;
+	bool eat;
+	IRenderVisual* rod;
+	bool rod_failed;
+	Fmatrix rod_xf;
+};
+static vr_far_state s_vr_far = {};
+static void vr_far_reset() // HUD destroyed: the rod's model goes with the renderer's models
+{
+	if (s_vr_far.rod)
+		::Render->model_Delete(s_vr_far.rod);
+	s_vr_far.rod = nullptr;
+	s_vr_far.rod_failed = false;
+	s_vr_far.id1 = s_vr_far.lock_id1 = 0;
+}
+static void vr_far_point(vr_bph_state& H, const vr_input_info& I, CActor* A, const Fmatrix& hand)
+{
+	vr_far_state& F = s_vr_far;
+	const int was = F.id1;
+	const int gun = I.gun ? 1 : 0;
+	F.id1 = 0;
+	vr_grip_info G;
+	const bool can = g_vr_far_grab > 0.f && !H.off && !H.set_off && !H.free_off && A && A->m_inventory && !A->Holder() && g_vr_track.head0_set &&
+		H.carried1 <= 0 && H.fh_id1 <= 0 && H.out_id1 <= 0 && A->inventory().GetActiveSlot() == NO_ACTIVE_SLOT &&
+		!(s_vr_pda.shown && !s_vr_pda.placed && s_vr_pda.hand == gun) && !s_vr_pda.touching[gun] && s_vr_pda.btn_hand != gun &&
+		g_vr_get_grip && g_vr_get_grip(&G) && G.gun.valid;
+	if (!can)
+	{
+		F.lock_id1 = 0;
+		if (was > 0)
+			Msg("* [vr36] frame %u pointing: ended (the hand is not free to point)", I.frame);
+		return;
+	}
+	Fvector dt, d, c;
+	vr_quat_rotate(G.gun.qx, G.gun.qy, G.gun.qz, G.gun.qw, Fvector().set(0.f, 0.f, 1.f), dt);
+	g_vr_track.track_to_world.transform_dir(d, dt);
+	d.normalize_safe();
+	const bool trig = I.trigger[gun] > 0.5f;
+	if (!trig)
+		F.lock_id1 = 0;
+	const int id = vr_bpt_ray(A, hand.c, d, g_vr_far_grab, F.lock_id1 - 1, F.sect, F.xf, F.eat, c);
+	if (id < 0)
+	{
+		F.lock_id1 = 0;
+		if (was > 0)
+			Msg("* [vr36] frame %u pointing: nothing", I.frame);
+		return;
+	}
+	F.id1 = id + 1;
+	F.frame = I.frame;
+	F.from.set(hand.c);
+	F.to.set(c);
+	F.dist = hand.c.distance_to(c);
+	if (trig)
+		F.lock_id1 = F.id1;
+	if (F.id1 != was)
+	{
+		Msg("* [vr36] frame %u pointing: '%s' id %d at %.3f m (centre %.4f %.4f %.4f)%s", I.frame, F.sect, id, F.dist, c.x, c.y, c.z, trig ? ", kept by the trigger" : "");
+		if (g_vr_buzz_on)
+		{
+			g_vr_buzz_req[gun][0] = 0.03f;
+			g_vr_buzz_req[gun][1] = 0.3f;
+		}
+	}
+}
+// per eye: the rod from the hand to the pointed item
+static bool vr_mag_log_window(); // below (milestone 8b)
+static void vr_far_draw(IDSGraphManager* DM)
+{
+	vr_far_state& F = s_vr_far;
+	if (!DM || F.id1 <= 0 || F.frame + 2 < g_vr_track.frame)
+		return;
+	static const char* ROD = "gvr\\gvr_round_rifle";
+	if (!F.rod && !F.rod_failed)
+	{
+		if (vr_bpi_file(ROD))
+		{
+			::Render->hud_loading = true;
+			F.rod = ::Render->model_Create(ROD);
+			::Render->hud_loading = false;
+		}
+		F.rod_failed = !F.rod;
+		Msg("* [vr36] rod model '%s': %s", ROD, F.rod ? "made" : "NOT made; the pointed item is not marked");
+	}
+	if (!F.rod)
+		return;
+	Fvector d;
+	d.sub(F.to, F.from);
+	const float L = d.magnitude();
+	if (L < 0.30f)
+		return;
+	d.div(L);
+	const float a = 0.12f, len = L - 0.18f; // from 12 cm in front of the grip point to 6 cm before the item's centre
+	const Fbox& bb = F.rod->getVisData().box;
+	const float ext[3] = {bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z};
+	int m = 0;
+	for (int k = 1; k < 3; ++k)
+		if (ext[k] > ext[m])
+			m = k;
+	if (ext[0] < 0.0001f || ext[1] < 0.0001f || ext[2] < 0.0001f)
+		return;
+	// a right-handed frame p, q, d; the model's longest axis goes along d, the other two are made 6 mm thick
+	Fvector up, p, q;
+	up.set(0.f, 1.f, 0.f);
+	if (_abs(d.y) > 0.95f)
+		up.set(1.f, 0.f, 0.f);
+	p.crossproduct(up, d);
+	p.normalize_safe();
+	q.crossproduct(d, p);
+	Fvector e[3];
+	e[m].set(d);
+	e[(m + 1) % 3].set(p);
+	e[(m + 2) % 3].set(q);
+	const float mn[3] = {bb.min.x, bb.min.y, bb.min.z};
+	Fmatrix& X = F.rod_xf;
+	X.identity();
+	float off[3];
+	for (int k = 0; k < 3; ++k)
+	{
+		const float sc = (k == m) ? len / ext[k] : 0.006f / ext[k];
+		e[k].mul(sc);
+		off[k] = (k == m) ? mn[k] : mn[k] + 0.5f * ext[k]; // the model point that goes to the rod's start
+	}
+	X.i.set(e[0]);
+	X.j.set(e[1]);
+	X.k.set(e[2]);
+	X.c.set(F.from);
+	X.c.mad(d, a);
+	for (int k = 0; k < 3; ++k)
+		X.c.mad(e[k], -off[k]);
+	DM->add_Dynamic(F.rod, &X);
+	if (vr_mag_log_window())
+		Msg("* [vr36x] frame %u eye %d rod from %.4f %.4f %.4f to id %d at %.4f %.4f %.4f length %.4f", g_vr_track.frame, g_stereo_bench_eye, F.from.x, F.from.y, F.from.z,
+			F.id1 - 1, F.to.x, F.to.y, F.to.z, len);
+}
 // B3b / B3b2: a grip press of the empty gun-side hand away from the bag: a world item at the hand is picked up through the
 // game's own pick-up. With the bag held and the kind in its list it becomes the carried model (B3b); otherwise a free hand item.
 static bool vr_bph_pick_world(vr_bph_state& H, vr_bpi_state& B, const vr_input_info& I, CActor* A, const Fmatrix& hand, bool bag_ok)
@@ -5555,7 +5790,16 @@ static bool vr_bph_pick_world(vr_bph_state& H, vr_bpi_state& B, const vr_input_i
 	string64 ws = "";
 	Fmatrix wx;
 	bool weat = false;
-	const int wid = vr_bpt_near(A, hand.c, H.reach, ws, wx, weat);
+	int wid = vr_bpt_near(A, hand.c, H.reach, ws, wx, weat);
+	bool far_ = false;
+	if (wid < 0 && s_vr_far.id1 > 0 && s_vr_far.frame == I.frame) // H3b5: nothing at the hand, and it points at one out of reach
+	{
+		wid = s_vr_far.id1 - 1;
+		xr_strcpy(ws, s_vr_far.sect);
+		wx.set(s_vr_far.xf);
+		weat = s_vr_far.eat;
+		far_ = true;
+	}
 	if (wid < 0)
 	{
 		vr_bpt_near_diag(A, hand.c, H.reach, I.frame);
@@ -5572,7 +5816,7 @@ static bool vr_bph_pick_world(vr_bph_state& H, vr_bpi_state& B, const vr_input_i
 	int an = 0, asz = 0;
 	bool arv = false;
 	const bool ammo = !H.rd_off && vr_bpt_ammo_n(wid, an, asz, arv) && asz >= 2;
-	if (ammo && an >= 2 && I.trigger[I.gun ? 1 : 0] <= 0.5f)
+	if (ammo && an >= 2 && !far_ && I.trigger[I.gun ? 1 : 0] <= 0.5f) // (a box out of reach comes whole)
 	{
 		const int cls = vr_rd_class(ws);
 		string128 mn;
@@ -5600,7 +5844,7 @@ static bool vr_bph_pick_world(vr_bph_state& H, vr_bpi_state& B, const vr_input_i
 	}
 	const bool lone = ammo && an == 1;
 	int wi = -1;
-	if (bag_ok && !lone)
+	if (bag_ok && !lone && !far_)
 		for (int i = 0; i < int(B.list.size()); ++i)
 			if (B.list[i].vis && !xr_strcmp(B.list[i].sect.c_str(), ws))
 				wi = i;
@@ -5617,6 +5861,16 @@ static bool vr_bph_pick_world(vr_bph_state& H, vr_bpi_state& B, const vr_input_i
 		return false;
 	if (!vr_bpt_take(A, wid))
 		return false;
+	if (far_)
+	{
+		// H3b5: it comes to the hand as it lies, its box centre at the grip point
+		Fvector wc, mv;
+		wx.transform_tiny(wc, wbc);
+		mv.sub(hand.c, wc);
+		wx.c.add(mv);
+		Msg("* [vr36] frame %u pull: '%s' id %d from %.3f m to the hand (the game's own pick-up)", I.frame, ws, wid, s_vr_far.dist);
+		s_vr_far.id1 = s_vr_far.lock_id1 = 0;
+	}
 	Fmatrix wih;
 	wih.invert(hand);
 	vr_bph_out_clear(H);
@@ -5734,6 +5988,8 @@ static bool vr_bph_update(const vr_input_info& I, CActor* A, bool grab)
 		vr_pose_matrix(I.grip[gun], t);
 		hand.mul_43(g_vr_track.track_to_world, t);
 	}
+	if (I.grip[gun].valid && (g_vr_far_grab > 0.f || s_vr_far.id1 > 0)) // H3b5: what the empty hand points at
+		vr_far_point(H, I, A, hand);
 	if (!H.rd_off) // ---- B3c: the ammo objects at the actor, and the rounds the actor owns of their kinds ----
 	{
 		vr_rd_state& S = s_vr_rd;
@@ -7572,6 +7828,7 @@ void vr_reload_reset()
 	vr_loose_to_boxes("the HUD is going away"); // H3a: nothing is lost with the level
 	vr_vest_reset();
 	vr_pda_reset();
+	vr_far_reset(); // H3b5
 	vr_item_reset(); // milestone 11a
 	vr_bp_reset(); // milestone 12a
 	vr_reload_state& S = s_vr_rl;
@@ -8185,7 +8442,16 @@ static void vr_pda_draw(IDSGraphManager* DM)
 		vr_pose_matrix(HP, off_track);
 		off_w.mul_43(g_vr_track.track_to_world, off_track);
 		if (!(S.noattach && V.frozen))
+		{
 			V.xf.mul_43(off_w, (right && !S.nomirror) ? V.frame_inv_r : V.frame_inv);
+			if (g_vr_pda_scale != 1.f) // H3b5: larger about the hand's grip point (the hand frame's origin)
+			{
+				Fmatrix Sc, T;
+				Sc.scale(g_vr_pda_scale, g_vr_pda_scale, g_vr_pda_scale);
+				T.mul_43(Sc, (right && !S.nomirror) ? V.frame_inv_r : V.frame_inv);
+				V.xf.mul_43(off_w, T);
+			}
+		}
 	}
 	V.frozen = true;
 	if (V.K)
@@ -8223,6 +8489,7 @@ static void vr_pda_draw(IDSGraphManager* DM)
 			Rt.transform_dir(o, q);
 			o.x = -o.x;
 		}
+		o.mul(g_vr_pda_scale); // H3b5 (times 1 is exact)
 		off_w.transform_tiny(S.want_w, o);
 	}
 	S.place_ok = true;
@@ -8511,6 +8778,7 @@ void player_hud::render_hud(IDSGraphManager* DM)
 		vr_item_draw(DM); // GammaVR milestone 11a: a consumable in the off hand
 		vr_bp_draw(DM); // GammaVR milestone 12a: the backpack in the off hand
 		vr_bph_fh_draw(DM); // B3b2: the free hand item
+		vr_far_draw(DM);    // H3b5: the rod to an item out of reach (vr_far_grab)
 		vr_rd_draw_world(DM); // B3c: lone rounds lying in the world
 	if (g_vr_track.active && g_vr_track.head0_set)
 		vr_wrist_draw(DM); // GammaVR milestone 10c: the wrist status device

@@ -1254,6 +1254,61 @@ int vr_bpt_near(CActor* A, const Fvector& p, float reach, LPSTR sect, Fmatrix& x
 	}
 	return best;
 }
+// H3b5 (Amendment 49, item 3): the free item nearest to the line from o along d (a unit vector), among the objects the
+// actor's own pick-up sees: its box centre 0.30 m .. maxd along the line and no farther from it than 0.20 x that distance
+// + 0.05 m (keep_id, the one the trigger keeps: 0.35 x), with no static geometry between o and 0.10 m short of the centre.
+// The smallest angle wins; keep_id wins over all. Its id or -1; its section, matrix, box centre, whether a consumable.
+int vr_bpt_ray(CActor* A, const Fvector& o, const Fvector& d, float maxd, int keep_id, LPSTR sect, Fmatrix& xf, bool& eatable, Fvector& centre)
+{
+	int best = -1;
+	float bs = 1000.f;
+	if (!A || !g_pGameLevel)
+		return -1;
+	for (CObject* O : A->feel_touch)
+	{
+		CInventoryItem* it = smart_cast<CInventoryItem*>(O);
+		if (!it || O->H_Parent() || O->getDestroy() || !O->Visual() || !it->CanTake())
+			continue;
+		if (!O->getVisible())
+		{
+			CWeaponAmmo* am = smart_cast<CWeaponAmmo*>(O);
+			if (!am || am->m_boxCurr != 1 || am->m_boxSize < 2)
+				continue;
+		}
+		Fvector c, v, pp;
+		O->Visual()->getVisData().box.getcenter(c);
+		O->XFORM().transform_tiny(c);
+		v.sub(c, o);
+		const float along = v.dotproduct(d);
+		if (along < 0.30f || along > maxd)
+			continue;
+		pp.mad(v, d, -along);
+		const float perp = pp.magnitude();
+		const bool keep = int(O->ID()) == keep_id;
+		if (perp > (keep ? 0.35f : 0.20f) * along + 0.05f)
+			continue;
+		const float dist = v.magnitude();
+		if (dist > 0.12f)
+		{
+			Fvector dir;
+			dir.div(v, dist);
+			collide::rq_result R;
+			if (Level().ObjectSpace.RayPick(o, dir, dist - 0.10f, collide::rqtStatic, R, nullptr))
+				continue;
+		}
+		const float score = keep ? -1.f : perp / along;
+		if (score < bs)
+		{
+			bs = score;
+			best = int(O->ID());
+			xr_strcpy(sect, 64, O->cNameSect().c_str());
+			xf.set(O->XFORM());
+			eatable = !!smart_cast<CEatableItem*>(it);
+			centre.set(c);
+		}
+	}
+	return best;
+}
 // B3c build check: a grip that found nothing says what lay near the hand and why it was not taken (a report, no behaviour)
 void vr_bpt_near_diag(CActor* A, const Fvector& p, float reach, u32 frame)
 {
